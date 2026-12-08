@@ -24,7 +24,123 @@ local function GetShortProfTag(prof)
     return map[prof] or prof
 end
 
-function FMA:AppendMarketTooltip(tooltip, itemID)
+local function StripColorCodes(str)
+    if not str then return "" end
+    local s = str:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    return s
+end
+
+-- Lee las líneas del tooltip de cualquier Cajón Arrebatado / Crate y extrae "- <cantidad> <nombre>"
+local function ExtractCrateOptionsFromTooltip(tooltip, tooltipData)
+    local rawLines = {}
+
+    -- 1. En WoW moderno (TooltipDataProcessor), data.lines tiene el texto limpio de cada línea
+    if tooltipData and tooltipData.lines then
+        for i = 1, #tooltipData.lines do
+            local line = tooltipData.lines[i]
+            if line and line.leftText and line.leftText ~= "" then
+                table.insert(rawLines, StripColorCodes(line.leftText))
+            end
+        end
+    end
+
+    -- 2. Fallback leyendo FontStrings directamente del tooltip
+    if #rawLines == 0 and tooltip and tooltip.NumLines and tooltip.GetName then
+        local ttName = tooltip:GetName()
+        if ttName then
+            local numLines = tooltip:NumLines() or 0
+            for i = 1, numLines do
+                local fs = _G[ttName .. "TextLeft" .. i]
+                if fs and fs.GetText then
+                    local txt = fs:GetText()
+                    if txt and txt ~= "" then
+                        table.insert(rawLines, StripColorCodes(txt))
+                    end
+                end
+            end
+        end
+    end
+
+    if #rawLines == 0 then
+        return nil
+    end
+
+    -- Verificar si es un cajón (título o descripción de llenado)
+    local isCrate = false
+    for i = 1, #rawLines do
+        local low = FMA:NormalizeText(rawLines[i])
+        if low:find("cajon", 1, true) or low:find("llena el cajon", 1, true) or low:find("waylaid", 1, true) or low:find("fill the crate", 1, true) then
+            isCrate = true
+            break
+        end
+    end
+
+    if not isCrate then
+        return nil
+    end
+
+    local options = {}
+    for i = 1, #rawLines do
+        local line = rawLines[i]
+        -- Puede venir en una sola línea o con saltos de línea internos (\n)
+        for subLine in line:gmatch("[^\r\n]+") do
+            local qtyStr, itemName = subLine:match("^%s*%-%s*(%d+)%s+(.+)$")
+            if not qtyStr then
+                qtyStr, itemName = subLine:match("^%s*•%s*(%d+)%s+(.+)$")
+            end
+            if qtyStr and itemName then
+                local qty = tonumber(qtyStr)
+                if qty and qty > 0 then
+                    local trimmedName = itemName:gsub("^%s+", ""):gsub("%s+$", "")
+                    local matched = FMA:FindItemByPluralName(trimmedName)
+                    local unitP10 = 0
+                    local displayName = trimmedName
+                    local itemID = nil
+                    local qtyStock = 0
+
+                    if matched then
+                        itemID = matched.itemID
+                        displayName = matched.data.name or trimmedName
+                        qtyStock = matched.data.qty or 0
+                        local localEntry = ForeverMarketAuditDB and ForeverMarketAuditDB.latestItems and ForeverMarketAuditDB.latestItems[itemID]
+                        if localEntry and localEntry.p10Price and localEntry.p10Price > 0 then
+                            unitP10 = localEntry.p10Price
+                        else
+                            unitP10 = matched.data.p10 or 0
+                        end
+                    end
+
+                    table.insert(options, {
+                        qty = qty,
+                        rawName = trimmedName,
+                        displayName = displayName,
+                        itemID = itemID,
+                        unitP10 = unitP10,
+                        totalCost = unitP10 * qty,
+                        stock = qtyStock,
+                        hasPrice = unitP10 > 0,
+                    })
+                end
+            end
+        end
+    end
+
+    if #options == 0 then
+        return nil
+    end
+
+    -- Ordenar de la opción MÁS BARATA (más rentable) a la MÁS CARA
+    table.sort(options, function(a, b)
+        if a.hasPrice ~= b.hasPrice then
+            return a.hasPrice and not b.hasPrice
+        end
+        return a.totalCost < b.totalCost
+    end)
+
+    return options
+end
+
+function FMA:AppendMarketTooltip(tooltip, itemID, tooltipData)
     if not tooltip or not itemID or itemID <= 0 then
         return
     end
@@ -37,6 +153,12 @@ function FMA:AppendMarketTooltip(tooltip, itemID)
     local localScan = ForeverMarketAuditDB and ForeverMarketAuditDB.latestItems and ForeverMarketAuditDB.latestItems[itemID]
     local outputRecipes = self.recipesByOutput and self.recipesByOutput[itemID]
     local reagentRecipes = self.recipesByReagent and self.recipesByReagent[itemID]
+
+    -- Detectar si es un Cajón Arrebatado y calcular costo de llenado por cada opción
+    local crateOptions = nil
+    if s.tooltipShowCrateAnalysis then
+        crateOptions = ExtractCrateOptionsFromTooltip(tooltip, tooltipData)
+    end
 
     -- Filtrar crafteos donde este objeto es reactivo según profesiones seleccionadas
     local matchingReagentCrafts = {}
@@ -69,8 +191,9 @@ function FMA:AppendMarketTooltip(tooltip, itemID)
     local hasPriceSection = (s.tooltipShowPrice or s.tooltipShowSalesFlow or s.tooltipShowSchedule) and (webData or localScan)
     local hasCraftOutputSection = bestOutputRecipe ~= nil
     local hasCraftReagentSection = #matchingReagentCrafts > 0
+    local hasCrateSection = crateOptions ~= nil and #crateOptions > 0
 
-    if not hasPriceSection and not hasCraftOutputSection and not hasCraftReagentSection then
+    if not hasPriceSection and not hasCraftOutputSection and not hasCraftReagentSection and not hasCrateSection then
         return
     end
 
@@ -203,6 +326,60 @@ function FMA:AppendMarketTooltip(tooltip, itemID)
         end
     end
 
+    -- 6. ANÁLISIS DE CAJONES ARREBATADOS (Costo exacto de llenado por cada producto)
+    if hasCrateSection and crateOptions then
+        tooltip:AddLine("|cffffd100  Análisis de Cajón — Costo de Llenado (P10 AH):|r")
+        local bestOpt = nil
+        local worstOpt = nil
+
+        for i = 1, #crateOptions do
+            local opt = crateOptions[i]
+            if opt.hasPrice then
+                if not bestOpt then bestOpt = opt end
+                worstOpt = opt
+            end
+
+            local isBest = (bestOpt == opt and opt.hasPrice)
+            local prefix = isBest and "    |cff22c55e[MEJOR]|r " or "    |cff94a3b8•|r "
+            local leftText = string.format("%s|cffffffff%dx %s|r", prefix, opt.qty, opt.displayName)
+            local rightText
+            if opt.hasPrice then
+                rightText = string.format(
+                    "%s |cff94a3b8(%s/u)|r",
+                    self:FormatMoney(opt.totalCost),
+                    self:FormatMoney(opt.unitP10)
+                )
+            else
+                rightText = "|cff888888Sin precio AH|r"
+            end
+            tooltip:AddDoubleLine(leftText, rightText, 0.9, 0.9, 0.9, 1, 1, 1)
+        end
+
+        if bestOpt and bestOpt.hasPrice then
+            local cratePrice = (localScan and localScan.p10Price and localScan.p10Price > 0)
+                and localScan.p10Price
+                or (webData and webData.p10 or 0)
+
+            if cratePrice > 0 then
+                local totalWithCrate = cratePrice + bestOpt.totalCost
+                tooltip:AddDoubleLine(
+                    "    |cff38bdf8Total (Cajón + Mejor Opción):|r",
+                    self:FormatMoney(totalWithCrate),
+                    0.85, 0.9, 1, 1, 1, 1
+                )
+            end
+
+            if worstOpt and worstOpt ~= bestOpt and worstOpt.totalCost > bestOpt.totalCost then
+                local savings = worstOpt.totalCost - bestOpt.totalCost
+                tooltip:AddDoubleLine(
+                    "    |cff22c55eAhorro vs. opción más cara:|r",
+                    self:FormatMoney(savings, true),
+                    0.85, 0.95, 0.85, 1, 1, 1
+                )
+            end
+        end
+    end
+
     tooltip:Show()
 end
 
@@ -215,7 +392,7 @@ function FMA:RegisterTooltipHooks()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
         TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
             if data and data.id then
-                FMA:AppendMarketTooltip(tooltip, data.id)
+                FMA:AppendMarketTooltip(tooltip, data.id, data)
             end
         end)
     else

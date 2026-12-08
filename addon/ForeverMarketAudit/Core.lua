@@ -77,6 +77,7 @@ FMA.DEFAULT_SETTINGS = {
     tooltipShowSalesFlow = true,
     tooltipShowCraftsAsReagent = true,
     tooltipShowCraftAsOutput = true,
+    tooltipShowCrateAnalysis = true,
     tooltipOnlyProfitableCrafts = true,
     tooltipShiftForCrafts = false,
     tooltipMaxCrafts = 5,
@@ -87,6 +88,8 @@ FMA.DEFAULT_SETTINGS = {
 FMA.recipesByOutput = {}
 FMA.recipesByReagent = {}
 FMA.sortedItemsList = {}
+FMA.itemsByNormName = {}
+FMA.normItemsArray = {}
 
 -- Inicializar SavedVariables de forma segura preservando configuraciones previas
 function FMA:InitDB()
@@ -221,23 +224,152 @@ function FMA:ComputeWeightedStats(offers)
     }
 end
 
+-- Normaliza texto UTF-8 (español/inglés) a minúsculas sin tildes para empatar nombres de cajones
+function FMA:NormalizeText(str)
+    if not str then return "" end
+    local s = string.lower(str)
+    s = s:gsub("Á", "a"):gsub("á", "a")
+    s = s:gsub("É", "e"):gsub("é", "e")
+    s = s:gsub("Í", "i"):gsub("í", "i")
+    s = s:gsub("Ó", "o"):gsub("ó", "o")
+    s = s:gsub("Ú", "u"):gsub("ú", "u")
+    s = s:gsub("Ü", "u"):gsub("ü", "u")
+    s = s:gsub("Ñ", "n"):gsub("ñ", "n")
+    s = s:gsub("[%.,:;!%?%(%)%[%]]", "")
+    s = s:gsub("%s+", " ")
+    s = s:gsub("^%s+", ""):gsub("%s+$", "")
+    return s
+end
+
+local function SingularizeWord(word)
+    if #word <= 3 then
+        return { word }
+    end
+    local forms = { word }
+    -- Plural en -ces -> -z (ej. peces -> pez, raices -> raiz)
+    if word:sub(-3) == "ces" then
+        table.insert(forms, word:sub(1, -4) .. "z")
+    end
+    -- Plural en -es -> "" (ej. flores -> flor, pociones -> pocion, cinturones -> cinturon)
+    if word:sub(-2) == "es" and #word > 4 then
+        table.insert(forms, word:sub(1, -3))
+    end
+    -- Plural en -s -> "" (ej. hojasuenos -> hojasueno, salviargentas -> salviargenta, setelos -> setelo)
+    if word:sub(-1) == "s" and #word > 3 then
+        table.insert(forms, word:sub(1, -2))
+    end
+    return forms
+end
+
+-- Resuelve nombres en plural (ej. "hojasueños", "salviargentas de montaña", "flores de plaga")
+-- contra el catálogo indexado ForeverMarketData.items
+function FMA:FindItemByPluralName(rawName)
+    local norm = self:NormalizeText(rawName)
+    if norm == "" then return nil end
+
+    -- 1. Coincidencia exacta
+    if self.itemsByNormName[norm] then
+        return self.itemsByNormName[norm]
+    end
+
+    -- Separar palabras
+    local words = {}
+    for w in norm:gmatch("%S+") do
+        table.insert(words, w)
+    end
+    if #words == 0 then return nil end
+
+    -- 2. Probar singularizando la primera palabra (cubre "hojasueños", "salviargentas de montaña", "flores de plaga", "setelos")
+    local firstForms = SingularizeWord(words[1])
+    for _, f1 in ipairs(firstForms) do
+        local candidate = f1
+        for i = 2, #words do
+            candidate = candidate .. " " .. words[i]
+        end
+        if self.itemsByNormName[candidate] then
+            return self.itemsByNormName[candidate]
+        end
+    end
+
+    -- 3. Probar singularizando las 2 primeras palabras (cubre "cueros ligeros", "paños runicos", "barras pesadas")
+    if #words >= 2 then
+        local secondForms = SingularizeWord(words[2])
+        for _, f1 in ipairs(firstForms) do
+            for _, f2 in ipairs(secondForms) do
+                local candidate = f1 .. " " .. f2
+                for i = 3, #words do
+                    candidate = candidate .. " " .. words[i]
+                end
+                if self.itemsByNormName[candidate] then
+                    return self.itemsByNormName[candidate]
+                end
+            end
+        end
+    end
+
+    -- 4. Probar singularizando todas las palabras (cubre "pociones de mana menores", etc.)
+    local allSing = {}
+    for i = 1, #words do
+        local forms = SingularizeWord(words[i])
+        allSing[i] = forms[#forms]
+    end
+    local fullCand = table.concat(allSing, " ")
+    if self.itemsByNormName[fullCand] then
+        return self.itemsByNormName[fullCand]
+    end
+
+    -- 5. Búsqueda de respaldo por prefijo/raíz más corta
+    local bestMatch = nil
+    local bestLen = 999
+    for i = 1, #self.normItemsArray do
+        local entry = self.normItemsArray[i]
+        local eName = entry.norm
+        if eName == fullCand or eName:sub(1, #fullCand) == fullCand or fullCand:sub(1, #eName) == eName then
+            if math.abs(#eName - #fullCand) <= 3 and #eName < bestLen then
+                bestMatch = entry
+                bestLen = #eName
+            end
+        end
+    end
+
+    return bestMatch
+end
+
 -- Construir índices rápidos O(1) en memoria al iniciar el juego
 function FMA:BuildIndexes()
     wipe(self.recipesByOutput)
     wipe(self.recipesByReagent)
     wipe(self.sortedItemsList)
+    wipe(self.itemsByNormName)
+    wipe(self.normItemsArray)
 
     if not ForeverMarketData then
         return
     end
 
-    -- 1. Lista de ítems para el Radar in-game
+    -- 1. Lista de ítems para el Radar in-game e índice por nombre normalizado (para Cajones)
     if ForeverMarketData.items then
         for itemID, info in pairs(ForeverMarketData.items) do
-            table.insert(self.sortedItemsList, {
+            local entry = {
                 itemID = itemID,
                 data = info,
-            })
+            }
+            table.insert(self.sortedItemsList, entry)
+
+            if info.name then
+                local norm = self:NormalizeText(info.name)
+                if norm ~= "" then
+                    local existing = self.itemsByNormName[norm]
+                    if not existing or (info.qty or 0) > (existing.data.qty or 0) then
+                        self.itemsByNormName[norm] = entry
+                    end
+                    table.insert(self.normItemsArray, {
+                        itemID = itemID,
+                        data = info,
+                        norm = norm,
+                    })
+                end
+            end
         end
         table.sort(self.sortedItemsList, function(a, b)
             local roiA = a.data.roi or 0

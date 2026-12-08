@@ -1,8 +1,9 @@
-## Interface: 106001
+## Interface: 16001, 16002, 106001
 ## Title: |cff00ccffForever Market Audit|r |cffffd100v2.0|r
 ## Notes: Radar de Arbitraje, Laboratorio de 12 Profesiones, Flujo de Ventas y Tooltips Inteligentes para WoW: Forever
 ## Author: Odin
 ## Version: 2.0.0
+## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: ForeverMarketAuditDB
 
 ForeverMarketData.lua

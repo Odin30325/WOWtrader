@@ -125,6 +125,7 @@ function FMA:BuildOptionsContent(parent)
         { key = "tooltipShowPrice", label = "Mostrar Precio en Subasta (Suelo Real P10 Anti-Bait, Mediana y Stock)" },
         { key = "tooltipShowSalesFlow", label = "Mostrar Flujo de Ventas (Rápida / Media / Lenta + uds/hora y uds/día)" },
         { key = "tooltipShowSchedule", label = "Mostrar Horario Ideal (Hora Valle Compra / Hora Pico Venta y ROI)" },
+        { key = "tooltipShowCrateAnalysis", label = "Mostrar Análisis de Cajones Arrebatados (Costo de llenado por cada opción)" },
         { key = "tooltipShowCraftsAsReagent", label = "Mostrar Posibles Crafteos cuando el objeto es un Material (según profesiones marcadas)" },
         { key = "tooltipShowCraftAsOutput", label = "Mostrar Costo de Crafteo vs. Compra Directa cuando el objeto es Crafteable" },
         { key = "tooltipOnlyProfitableCrafts", label = "Solo mostrar crafteos con Ganancia Positiva en el Tooltip" },
@@ -132,7 +133,7 @@ function FMA:BuildOptionsContent(parent)
     }
 
     for i, opt in ipairs(tooltipOptions) do
-        local y = -220 - (i - 1) * 26
+        local y = -216 - (i - 1) * 24
         local cb = CreateCheckbox(parent, opt.label, 16, y, self.settings[opt.key], function(checked)
             self.settings[opt.key] = checked
         end)
@@ -141,12 +142,12 @@ function FMA:BuildOptionsContent(parent)
 
     -- Selector de máximo de crafteos en el Tooltip
     local maxLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    maxLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -412)
+    maxLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", 18, -418)
     maxLbl:SetText("Máximo de crafteos a listar en el Tooltip:")
 
     local choices = { 3, 5, 8 }
     for idx, val in ipairs(choices) do
-        local btn = CreateActionButton(parent, tostring(val) .. " recetas", 250 + (idx - 1) * 84, -407, 78, 22, function()
+        local btn = CreateActionButton(parent, tostring(val) .. " recetas", 250 + (idx - 1) * 84, -413, 78, 22, function()
             self.settings.tooltipMaxCrafts = val
             RefreshAllControls()
         end)
