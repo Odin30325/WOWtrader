@@ -95,12 +95,42 @@ local function OnItemSearchResultsUpdated(itemKey)
     end
 end
 
+-- 3. Captura en VIVO de resultados generales de búsqueda en la Casa de Subastas (ej. al buscar "cajon", "barra", etc.)
+local function CaptureBrowseResults(results)
+    if not results or #results == 0 then
+        return
+    end
+
+    local now = GetServerTime and GetServerTime() or time()
+    ForeverMarketAuditDB.meta.lastScanTime = now
+    ForeverMarketAuditDB.latestItems = ForeverMarketAuditDB.latestItems or {}
+
+    for i = 1, #results do
+        local r = results[i]
+        if r and r.itemKey and r.itemKey.itemID and r.minPrice and r.minPrice > 0 then
+            local itemID = r.itemKey.itemID
+            local qty = r.totalQuantity or 1
+            ForeverMarketAuditDB.latestItems[itemID] = {
+                minPrice = r.minPrice,
+                p10Price = r.minPrice,
+                medianPrice = r.minPrice,
+                totalQuantity = qty,
+                numListings = math.max(1, r.numListings or 1),
+                timestamp = now,
+                liveBrowse = true,
+            }
+        end
+    end
+end
+
 -- Eventos principales
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
 eventFrame:RegisterEvent("COMMODITY_SEARCH_RESULTS_UPDATED")
 eventFrame:RegisterEvent("ITEM_SEARCH_RESULTS_UPDATED")
+eventFrame:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+eventFrame:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
 
 eventFrame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
@@ -127,6 +157,14 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         OnCommoditySearchResultsUpdated(arg1)
     elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
         OnItemSearchResultsUpdated(arg1)
+    elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+        if C_AuctionHouse and C_AuctionHouse.GetBrowseResults then
+            CaptureBrowseResults(C_AuctionHouse.GetBrowseResults())
+        end
+    elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+        if type(arg1) == "table" then
+            CaptureBrowseResults(arg1)
+        end
     end
 end)
 
