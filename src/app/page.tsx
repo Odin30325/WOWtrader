@@ -523,7 +523,7 @@ export default function ForeverMarketDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ houseId, rulesetId: 1, force: false }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         if (data.notModified) {
           setSyncMessage(
@@ -539,7 +539,11 @@ export default function ForeverMarketDashboard() {
         await fetchDashboardData();
         await fetchItemDetail(selectedItemId);
       } else {
-        setSyncMessage(`Error: ${data.error || "Fallo al sincronizar"}`);
+        setSyncMessage(
+          `Error (${res.status}): ${
+            data.error || data.errorMessage || "Fallo al sincronizar"
+          }`
+        );
       }
     } catch {
       setSyncMessage("Error de red al conectar con el poller.");

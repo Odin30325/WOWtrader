@@ -436,9 +436,12 @@ export async function ingestBlizzardHouseSnapshot(options?: {
     }
   }
 
-  // Guardar en market_snapshots local y sincronizar con Supabase si está configurado
+  // Guardar en market_snapshots local y sincronizar con Supabase (con timeout suave de 6s para serverless)
   upsertMarketSnapshots(snapshotRows);
-  await syncSnapshotsToSupabase(snapshotRows).catch(() => {});
+  await Promise.race([
+    syncSnapshotsToSupabase(snapshotRows).catch(() => 0),
+    new Promise((resolve) => setTimeout(resolve, 6000)),
+  ]);
 
   // Actualizar watermarks HTTP Last-Modified
   setWatermark(
@@ -515,7 +518,10 @@ function seedIntradaySeriesAnchoredToLive(
   }
 
   const knownIds = getKnownCatalogItemIds();
-  const catalogLive = liveSnapshots.filter((s) => knownIds.has(s.item_id));
+  const catalogLive = liveSnapshots
+    .filter((s) => knownIds.has(s.item_id))
+    .sort((a, b) => b.total_quantity - a.total_quantity)
+    .slice(0, 100);
   if (catalogLive.length === 0) return 0;
 
   // Curva intradía típica de WoW: Forever (UTC):

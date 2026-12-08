@@ -87,29 +87,37 @@ export async function syncSnapshotsToSupabase(
       item_id: id,
       name_es: `Objeto #${id}`,
       icon_url:
-        "https://render.worldofwarcraft.com/forever-us/icons/56/inv_misc_questionmark.jpg",
+        "https://render.worldofwarcraft.com/forever-us/icons/56/134400.jpg",
       category: "Materiales y Otros",
       vendor_sell_price: 0,
     }));
 
+    const stubBatches: Array<typeof stubs> = [];
     for (let i = 0; i < stubs.length; i += 1000) {
-      await sb.from("items_catalog").upsert(stubs.slice(i, i + 1000), {
-        onConflict: "item_id",
-        ignoreDuplicates: true,
-      });
+      stubBatches.push(stubs.slice(i, i + 1000));
     }
+    await Promise.all(
+      stubBatches.map((batch) =>
+        sb.from("items_catalog").upsert(batch, {
+          onConflict: "item_id",
+          ignoreDuplicates: true,
+        })
+      )
+    );
 
-    let inserted = 0;
+    const snapBatches: Array<MarketSnapshotRow[]> = [];
     for (let i = 0; i < snapshots.length; i += 1000) {
-      const batch = snapshots.slice(i, i + 1000);
-      const { error } = await sb.from("market_snapshots").upsert(batch, {
-        onConflict: "house_id,item_id,snapshot_time",
-      });
-      if (!error) {
-        inserted += batch.length;
-      }
+      snapBatches.push(snapshots.slice(i, i + 1000));
     }
-    return inserted;
+    const results = await Promise.all(
+      snapBatches.map((batch) =>
+        sb
+          .from("market_snapshots")
+          .upsert(batch, { onConflict: "house_id,item_id,snapshot_time" })
+          .then(({ error }) => (error ? 0 : batch.length))
+      )
+    );
+    return results.reduce((acc, n) => acc + n, 0);
   } catch (err) {
     console.warn("[SupabaseSync] Error syncSnapshotsToSupabase:", err);
     return 0;

@@ -15,11 +15,16 @@ export async function POST(req: NextRequest) {
     );
     const force = Boolean(body.force);
 
+    const isServerless =
+      Boolean(process.env.NETLIFY) ||
+      Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) ||
+      Boolean(process.env.VERCEL);
+
     const result = await ingestBlizzardHouseSnapshot({
       houseId,
       rulesetId,
       force,
-      enrichUnknownItems: true,
+      enrichUnknownItems: !isServerless,
       seedHistoryIfFirstRun: true,
     });
 
