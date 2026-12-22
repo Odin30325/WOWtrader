@@ -1,5 +1,6 @@
 import {
   getArbitrageRadar,
+  getCrossFactionPricesMap,
   getMarketOverviewStats,
   getProfessionsLab,
 } from "./db";
@@ -58,10 +59,9 @@ function estimateRadarSalesFlow(row: {
 }
 
 /**
- * Genera el archivo ForeverMarketData.lua v2.0 con:
- * 1) Inteligencia horaria y flujo de ventas de todos los ítems activos del Radar
- * 2) Todas las recetas oficiales de las 12 profesiones (static-forever-us) con sus reactivos,
- *    costos P10/NPC, ROI Neto, flujo de ventas (uds/h y uds/día) y puntuación de oportunidad.
+ * Genera el archivo ForeverMarketData.lua v2.1 con:
+ * 1) Inteligencia horaria, flujo de ventas y comparador de 3 Subastas (Alianza #110, Horda #113, Goblins #116)
+ * 2) Todas las recetas oficiales de las 12 profesiones (static-forever-us)
  */
 export function generateForeverMarketDataLua(houseId = 110): string {
   const overview = getMarketOverviewStats(houseId);
@@ -72,17 +72,18 @@ export function generateForeverMarketDataLua(houseId = 110): string {
     limit: 4000,
   });
   const recipes = getProfessionsLab(houseId);
+  const crossFactionMap = getCrossFactionPricesMap(110, 113, 116);
 
   const nowISO = new Date().toISOString();
   const lines: string[] = [
     "-- =============================================================================",
-    "-- ForeverMarketData.lua (v2.0) — Base de Datos de Mercado y 12 Profesiones",
-    "-- Cliente: WoW: Forever 1.60.1_70399 (Interface: 106001)",
+    "-- ForeverMarketData.lua (v2.1) — Mercado, 3 Subastas (Alianza/Horda/Goblins) y 12 Profesiones",
+    "-- Cliente: WoW: Forever 1.60.1 (Interface: 16001)",
     `-- House ID: ${houseId} | Generado: ${nowISO}`,
     "-- =============================================================================",
     "",
     "ForeverMarketData = {",
-    `  ["version"] = "2.0.0",`,
+    `  ["version"] = "2.1.0",`,
     `  ["generatedAt"] = "${nowISO}",`,
     `  ["houseId"] = ${houseId},`,
     `  ["totalItems"] = ${rows.length},`,
@@ -96,8 +97,16 @@ export function generateForeverMarketDataLua(houseId = 110): string {
     const safeName = escapeLuaStr(r.name_es);
     const safeCat = escapeLuaStr(r.category);
     const flow = estimateRadarSalesFlow(r);
+    const cf = crossFactionMap.get(r.item_id) || {
+      aP10: houseId === 110 ? r.current_p10_price : 0,
+      aQty: houseId === 110 ? r.total_quantity : 0,
+      hP10: houseId === 113 ? r.current_p10_price : 0,
+      hQty: houseId === 113 ? r.total_quantity : 0,
+      gP10: houseId === 116 ? r.current_p10_price : 0,
+      gQty: houseId === 116 ? r.total_quantity : 0,
+    };
     lines.push(
-      `    [${r.item_id}] = { name = "${safeName}", cat = "${safeCat}", min = ${r.current_min_price}, p10 = ${r.current_p10_price}, median = ${r.current_median_price}, qty = ${r.total_quantity}, listings = ${r.num_listings}, valleyH = ${r.valley_hour}, valleyP10 = ${r.valley_p10}, peakH = ${r.peak_hour}, peakP10 = ${r.peak_p10}, netProfit = ${r.net_profit_copper}, roi = ${r.net_roi_pct}, bait = ${r.has_bait_warning ? "true" : "false"}, soldH = ${flow.soldH}, soldD = ${flow.soldD}, vel = "${flow.vel}" },`
+      `    [${r.item_id}] = { name = "${safeName}", cat = "${safeCat}", min = ${r.current_min_price}, p10 = ${r.current_p10_price}, median = ${r.current_median_price}, qty = ${r.total_quantity}, listings = ${r.num_listings}, valleyH = ${r.valley_hour}, valleyP10 = ${r.valley_p10}, peakH = ${r.peak_hour}, peakP10 = ${r.peak_p10}, netProfit = ${r.net_profit_copper}, roi = ${r.net_roi_pct}, bait = ${r.has_bait_warning ? "true" : "false"}, soldH = ${flow.soldH}, soldD = ${flow.soldD}, vel = "${flow.vel}", aP10 = ${cf.aP10}, aQty = ${cf.aQty}, hP10 = ${cf.hP10}, hQty = ${cf.hQty}, gP10 = ${cf.gP10}, gQty = ${cf.gQty} },`
     );
   }
 

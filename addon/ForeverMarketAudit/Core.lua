@@ -6,7 +6,7 @@
 local ADDON_NAME, FMA = ...
 _G.ForeverMarketAuditNS = FMA
 
-FMA.VERSION = "2.0.0"
+FMA.VERSION = "2.1.0"
 
 FMA.PROFESSIONS = {
     "Ingeniería",
@@ -78,6 +78,7 @@ FMA.DEFAULT_SETTINGS = {
     tooltipShowCraftsAsReagent = true,
     tooltipShowCraftAsOutput = true,
     tooltipShowCrateAnalysis = true,
+    tooltipShowCrossFaction = true,
     tooltipOnlyProfitableCrafts = true,
     tooltipShiftForCrafts = false,
     tooltipMaxCrafts = 5,

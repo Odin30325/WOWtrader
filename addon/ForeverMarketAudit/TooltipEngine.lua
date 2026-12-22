@@ -188,7 +188,8 @@ function FMA:AppendMarketTooltip(tooltip, itemID, tooltipData)
         end
     end
 
-    local hasPriceSection = (s.tooltipShowPrice or s.tooltipShowSalesFlow or s.tooltipShowSchedule) and (webData or localScan)
+    local hasCrossFactionData = webData and ((webData.aP10 or 0) > 0 or (webData.hP10 or 0) > 0 or (webData.gP10 or 0) > 0)
+    local hasPriceSection = (s.tooltipShowPrice or s.tooltipShowSalesFlow or s.tooltipShowSchedule or s.tooltipShowCrossFaction) and (webData or localScan)
     local hasCraftOutputSection = bestOutputRecipe ~= nil
     local hasCraftReagentSection = #matchingReagentCrafts > 0
     local hasCrateSection = crateOptions ~= nil and #crateOptions > 0
@@ -200,31 +201,102 @@ function FMA:AppendMarketTooltip(tooltip, itemID, tooltipData)
     tooltip:AddLine(" ")
     tooltip:AddLine("|cff00ccff[Forever Market Audit]|r |cff94a3b8(/fma para abrir panel)|r")
 
-    -- 1. PRECIOS EN SUBASTA (P10 ANTI-BAIT, MEDIANA, LIQUIDEZ)
-    if s.tooltipShowPrice and webData then
-        tooltip:AddDoubleLine(
-            "  Precio AH (P10 Real):",
-            self:FormatMoney(webData.p10),
-            0.82, 0.86, 0.92, 1, 1, 1
-        )
-        tooltip:AddDoubleLine(
-            "  Mediana / Stock:",
-            string.format("%s |cff94a3b8(%d uds · %d lotes)|r", self:FormatMoney(webData.median), webData.qty or 0, webData.listings or 0),
-            0.82, 0.86, 0.92, 1, 1, 1
-        )
-        if webData.bait then
-            tooltip:AddLine(
-                string.format("  |cffff4444¡ALERTA BAIT! Mínimo engañoso en %s (Usa P10)|r", self:FormatMoney(webData.min))
+    -- 1. PRECIOS EN SUBASTA (Prioriza Escaneo EN VIVO si el usuario vio el objeto en AH)
+    if s.tooltipShowPrice then
+        local hasLive = localScan and localScan.p10Price and localScan.p10Price > 0
+        if hasLive then
+            local refText = ""
+            if webData and webData.p10 and webData.p10 > 0 and webData.p10 ~= localScan.p10Price then
+                refText = string.format(" |cff94a3b8(API: %s)|r", self:FormatMoney(webData.p10))
+            end
+            tooltip:AddDoubleLine(
+                "  |cff22c55ePrecio AH [EN VIVO]:|r",
+                string.format("%s%s", self:FormatMoney(localScan.p10Price), refText),
+                0.82, 0.86, 0.92, 1, 1, 1
             )
+            tooltip:AddDoubleLine(
+                "  Stock / Lotes (Vivo):",
+                string.format("|cffffffff%d uds|r |cff94a3b8(%d lotes)|r", localScan.totalQuantity or 0, localScan.numListings or 1),
+                0.82, 0.86, 0.92, 1, 1, 1
+            )
+        elseif webData then
+            tooltip:AddDoubleLine(
+                "  Precio AH (P10 Real):",
+                self:FormatMoney(webData.p10),
+                0.82, 0.86, 0.92, 1, 1, 1
+            )
+            tooltip:AddDoubleLine(
+                "  Mediana / Stock:",
+                string.format("%s |cff94a3b8(%d uds · %d lotes)|r", self:FormatMoney(webData.median), webData.qty or 0, webData.listings or 0),
+                0.82, 0.86, 0.92, 1, 1, 1
+            )
+            if webData.bait then
+                tooltip:AddLine(
+                    string.format("  |cffff4444¡ALERTA BAIT! Mínimo engañoso en %s (Usa P10)|r", self:FormatMoney(webData.min))
+                )
+            end
         end
     end
 
-    if s.tooltipShowPrice and localScan then
+    -- 1B. COMPARADOR DE LAS 3 SUBASTAS (ALIANZA #110 vs HORDA #113 vs GOBLINS #116)
+    if s.tooltipShowCrossFaction and hasCrossFactionData then
+        local aP10 = webData.aP10 or 0
+        local hP10 = webData.hP10 or 0
+        local gP10 = webData.gP10 or 0
+        local aQty = webData.aQty or 0
+        local hQty = webData.hQty or 0
+        local gQty = webData.gQty or 0
+
+        local playerFaction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+        local hasLive = localScan and localScan.p10Price and localScan.p10Price > 0
+        local myPrice = hasLive and localScan.p10Price or (playerFaction == "Horde" and hP10 or aP10)
+        if myPrice <= 0 then
+            myPrice = webData.p10 or 0
+        end
+
+        tooltip:AddLine("|cffffd100  Comparador 3 Subastas (Alianza / Horda / Goblins):|r")
         tooltip:AddDoubleLine(
-            "  |cff38bdf8Escaneo Local AH (P10):|r",
-            string.format("%s |cff94a3b8(%d uds)|r", self:FormatMoney(localScan.p10Price), localScan.totalQuantity or 0),
-            0.82, 0.86, 0.92, 1, 1, 1
+            "    |cff38bdf8Alianza (#110):|r",
+            aP10 > 0 and string.format("%s |cff94a3b8(%d uds)|r", self:FormatMoney(aP10), aQty) or "|cff64748bSin ofertas|r",
+            0.85, 0.9, 1, 1, 1, 1
         )
+        tooltip:AddDoubleLine(
+            "    |cffff6b6bHorda (#113):|r",
+            hP10 > 0 and string.format("%s |cff94a3b8(%d uds)|r", self:FormatMoney(hP10), hQty) or "|cff64748bSin ofertas|r",
+            1, 0.85, 0.85, 1, 1, 1
+        )
+
+        if gP10 > 0 then
+            local goblinNet = math.floor(gP10 * 0.85) -- Comisión neutral Goblin = 15%
+            tooltip:AddDoubleLine(
+                "    |cfff59e0bGoblins (#116):|r",
+                string.format("%s |cff94a3b8(%d uds · Neto -15%%: %s)|r", self:FormatMoney(gP10), gQty, self:FormatMoney(goblinNet)),
+                1, 0.9, 0.7, 1, 1, 1
+            )
+            if myPrice > 0 then
+                local goblinProfit = goblinNet - myPrice
+                local goblinRoi = (goblinProfit / myPrice) * 100
+                if goblinProfit > 0 then
+                    tooltip:AddDoubleLine(
+                        "    |cff22c55eArbitraje Goblins:|r",
+                        string.format("%s (|cff22c55e+%.1f%%|r) |cff22c55e¡CONVIENE GOBLINS!|r", self:FormatMoney(goblinProfit, true), goblinRoi),
+                        0.85, 1, 0.85, 1, 1, 1
+                    )
+                else
+                    tooltip:AddDoubleLine(
+                        "    |cff94a3b8Arbitraje Goblins:|r",
+                        string.format("%s |cff94a3b8(Mejor vender en tu facción)|r", self:FormatMoney(goblinProfit, true)),
+                        0.8, 0.8, 0.8, 1, 1, 1
+                    )
+                end
+            end
+        else
+            tooltip:AddDoubleLine(
+                "    |cfff59e0bGoblins (#116):|r",
+                "|cff64748bSin ofertas (Mercado vacío — ¡puedes fijar precio!)|r",
+                1, 0.9, 0.7, 1, 1, 1
+            )
+        end
     end
 
     -- 2. FLUJO DE VENTAS (UDS/HORA Y UDS/DÍA)

@@ -21,13 +21,30 @@ export async function GET(req: NextRequest) {
     const ageMs = Date.now() - lastSyncMs;
 
     if (!lastSyncMs || ageMs > 45 * 60 * 1000) {
-      await ingestBlizzardHouseSnapshot({
-        houseId,
-        rulesetId: Number(process.env.DEFAULT_RULESET_ID || 1),
-        force: false,
-        enrichUnknownItems: false,
-        seedHistoryIfFirstRun: true,
-      });
+      const rulesetId = Number(process.env.DEFAULT_RULESET_ID || 1);
+      await Promise.all([
+        ingestBlizzardHouseSnapshot({
+          houseId: 110,
+          rulesetId,
+          force: false,
+          enrichUnknownItems: false,
+          seedHistoryIfFirstRun: true,
+        }).catch(() => null),
+        ingestBlizzardHouseSnapshot({
+          houseId: 113,
+          rulesetId,
+          force: false,
+          enrichUnknownItems: false,
+          seedHistoryIfFirstRun: false,
+        }).catch(() => null),
+        ingestBlizzardHouseSnapshot({
+          houseId: 116,
+          rulesetId,
+          force: false,
+          enrichUnknownItems: false,
+          seedHistoryIfFirstRun: false,
+        }).catch(() => null),
+      ]);
     }
   } catch (err) {
     console.warn("[GET /api/addon/export] Aviso al refrescar Blizzard:", err);

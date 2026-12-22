@@ -139,11 +139,12 @@ function FMA:CreateMainWindow()
         page = 1,
         catIndex = 1,
         search = "",
+        onlyGoblinArb = false,
         filtered = {},
     }
 
     local radarSearchBox = CreateFrame("EditBox", nil, radarPane, "InputBoxTemplate")
-    radarSearchBox:SetSize(240, 24)
+    radarSearchBox:SetSize(205, 24)
     radarSearchBox:SetPoint("TOPLEFT", radarPane, "TOPLEFT", 16, -12)
     radarSearchBox:SetAutoFocus(false)
     radarSearchBox:SetMaxLetters(40)
@@ -153,9 +154,16 @@ function FMA:CreateMainWindow()
     radarSearchHint:SetText("Buscar objeto o ID...")
 
     local radarCatBtn = CreateFrame("Button", nil, radarPane, "UIPanelButtonTemplate")
-    radarCatBtn:SetSize(215, 24)
-    radarCatBtn:SetPoint("LEFT", radarSearchBox, "RIGHT", 10, 0)
+    radarCatBtn:SetSize(195, 24)
+    radarCatBtn:SetPoint("LEFT", radarSearchBox, "RIGHT", 8, 0)
     radarCatBtn:SetText("Categoría: Todas")
+
+    local goblinCB = CreateFrame("CheckButton", nil, radarPane, "UICheckButtonTemplate")
+    goblinCB:SetPoint("LEFT", radarCatBtn, "RIGHT", 8, 0)
+    goblinCB:SetSize(22, 22)
+    local goblinLbl = goblinCB:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    goblinLbl:SetPoint("LEFT", goblinCB, "RIGHT", 2, 0)
+    goblinLbl:SetText("|cfff59e0bSolo Arbitraje Goblins (-15%)|r")
 
     local radarCountLbl = radarPane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     radarCountLbl:SetPoint("TOPRIGHT", radarPane, "TOPRIGHT", -16, -17)
@@ -288,6 +296,7 @@ function FMA:CreateMainWindow()
         wipe(radarState.filtered)
         local cat = RADAR_CATEGORIES[radarState.catIndex]
         local q = string.lower(radarState.search or "")
+        local playerFaction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
 
         for i = 1, #self.sortedItemsList do
             local entry = self.sortedItemsList[i]
@@ -298,9 +307,27 @@ function FMA:CreateMainWindow()
                 local nameL = string.lower(d.name or "")
                 okSearch = (string.find(nameL, q, 1, true) ~= nil) or (tostring(entry.itemID) == q)
             end
-            if okCat and okSearch then
+            local okGoblin = true
+            if radarState.onlyGoblinArb then
+                local myPrice = (playerFaction == "Horde") and (d.hP10 or 0) or (d.aP10 or 0)
+                if myPrice <= 0 then myPrice = d.p10 or 0 end
+                local gP10 = d.gP10 or 0
+                local gNet = math.floor(gP10 * 0.85)
+                okGoblin = (myPrice > 0 and gP10 > 0 and gNet > myPrice)
+            end
+            if okCat and okSearch and okGoblin then
                 table.insert(radarState.filtered, entry)
             end
+        end
+
+        if radarState.onlyGoblinArb then
+            table.sort(radarState.filtered, function(a, b)
+                local myA = (playerFaction == "Horde") and (a.data.hP10 or a.data.p10 or 0) or (a.data.aP10 or a.data.p10 or 0)
+                local myB = (playerFaction == "Horde") and (b.data.hP10 or b.data.p10 or 0) or (b.data.aP10 or b.data.p10 or 0)
+                local profA = math.floor((a.data.gP10 or 0) * 0.85) - myA
+                local profB = math.floor((b.data.gP10 or 0) * 0.85) - myB
+                return profA > profB
+            end)
         end
 
         RenderRadarPage()
@@ -316,6 +343,11 @@ function FMA:CreateMainWindow()
     radarCatBtn:SetScript("OnClick", function()
         radarState.catIndex = (radarState.catIndex % #RADAR_CATEGORIES) + 1
         radarCatBtn:SetText("Categoría: " .. RADAR_CATEGORIES[radarState.catIndex])
+        radarState.page = 1
+        RefreshRadar()
+    end)
+    goblinCB:SetScript("OnClick", function(selfBtn)
+        radarState.onlyGoblinArb = selfBtn:GetChecked() and true or false
         radarState.page = 1
         RefreshRadar()
     end)

@@ -1259,3 +1259,72 @@ export function getMarketOverviewStats(houseId: number): {
     total_recipes: totalRecipes,
   };
 }
+
+export interface CrossFactionPriceEntry {
+  aP10: number;
+  aQty: number;
+  hP10: number;
+  hQty: number;
+  gP10: number;
+  gQty: number;
+}
+
+/**
+ * Obtiene el último precio P10 y volumen disponible en las 3 Casas de Subastas
+ * (Alianza #110, Horda #113, Goblins/Aguasnegras #116) para arbitraje entre facciones.
+ */
+export function getCrossFactionPricesMap(
+  allianceHouseId = 110,
+  hordeHouseId = 113,
+  goblinHouseId = 116
+): Map<number, CrossFactionPriceEntry> {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `
+      WITH latest_per_house_item AS (
+        SELECT house_id, item_id, MAX(snapshot_time) AS max_time
+        FROM market_snapshots
+        WHERE house_id IN (?, ?, ?)
+        GROUP BY house_id, item_id
+      )
+      SELECT
+        s.house_id,
+        s.item_id,
+        s.p10_price,
+        s.total_quantity
+      FROM market_snapshots s
+      INNER JOIN latest_per_house_item l
+        ON s.house_id = l.house_id
+       AND s.item_id = l.item_id
+       AND s.snapshot_time = l.max_time
+    `
+    )
+    .all(allianceHouseId, hordeHouseId, goblinHouseId) as Array<{
+    house_id: number;
+    item_id: number;
+    p10_price: number;
+    total_quantity: number;
+  }>;
+
+  const map = new Map<number, CrossFactionPriceEntry>();
+  for (const r of rows) {
+    let entry = map.get(r.item_id);
+    if (!entry) {
+      entry = { aP10: 0, aQty: 0, hP10: 0, hQty: 0, gP10: 0, gQty: 0 };
+      map.set(r.item_id, entry);
+    }
+    if (r.house_id === allianceHouseId) {
+      entry.aP10 = r.p10_price || 0;
+      entry.aQty = r.total_quantity || 0;
+    } else if (r.house_id === hordeHouseId) {
+      entry.hP10 = r.p10_price || 0;
+      entry.hQty = r.total_quantity || 0;
+    } else if (r.house_id === goblinHouseId) {
+      entry.gP10 = r.p10_price || 0;
+      entry.gQty = r.total_quantity || 0;
+    }
+  }
+  return map;
+}
+

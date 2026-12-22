@@ -30,47 +30,60 @@ async function runPollCycle(force = false) {
     );
   }
 
-  // Ingestar la Casa de Subastas principal (110 = Alianza Principal)
-  const res = await ingestBlizzardHouseSnapshot({
-    rulesetId,
-    houseId,
-    region,
-    force,
-    enrichUnknownItems: true,
-    seedHistoryIfFirstRun: true,
-  });
+  // Ingestar las 3 Casas de Subastas principales en paralelo (110 = Alianza, 113 = Horda, 116 = Goblins/Aguasnegras)
+  const [res, hordeRes, goblinRes] = await Promise.all([
+    ingestBlizzardHouseSnapshot({
+      rulesetId,
+      houseId,
+      region,
+      force,
+      enrichUnknownItems: true,
+      seedHistoryIfFirstRun: true,
+    }),
+    ingestBlizzardHouseSnapshot({
+      rulesetId,
+      houseId: 113,
+      region,
+      force,
+      enrichUnknownItems: false,
+      seedHistoryIfFirstRun: false,
+    }).catch((err) => {
+      console.warn("[ForeverCloudPoller] Aviso ingesta Horda #113:", err);
+      return null;
+    }),
+    ingestBlizzardHouseSnapshot({
+      rulesetId,
+      houseId: 116,
+      region,
+      force,
+      enrichUnknownItems: false,
+      seedHistoryIfFirstRun: false,
+    }).catch((err) => {
+      console.warn("[ForeverCloudPoller] Aviso ingesta Goblins #116:", err);
+      return null;
+    }),
+  ]);
 
-  if (res.notModified) {
+  if (res.notModified && (!hordeRes || hordeRes.notModified) && (!goblinRes || goblinRes.notModified)) {
     console.log(
-      `[ForeverCloudPoller] House #${houseId} sin cambios (HTTP 304 / Last-Modified: ${res.lastModifiedHeader}). Respetando límites de Blizzard.`
+      `[ForeverCloudPoller] Houses #${houseId}, #113 y #116 sin cambios (HTTP 304 / Last-Modified: ${res.lastModifiedHeader}). Respetando límites de Blizzard.`
     );
   } else {
     console.log(
-      `[ForeverCloudPoller] House #${houseId} procesada con éxito (${
+      `[ForeverCloudPoller] 3 Casas de Subastas procesadas con éxito (${
         Date.now() - startTime
       }ms):`
     );
-    console.log(`  - Corte temporal (UTC 15m): ${res.snapshotTimeISO}`);
-    console.log(`  - Last-Modified Blizzard : ${res.lastModifiedHeader}`);
-    console.log(
-      `  - Subastas Equipo (buyout): ${res.rawEquipmentAuctions.toLocaleString()}`
-    );
-    console.log(
-      `  - Subastas Commodities   : ${res.rawCommodityAuctions.toLocaleString()}`
-    );
-    console.log(
-      `  - Ítems únicos agregados : ${res.aggregatedItemsCount.toLocaleString()}`
-    );
-    console.log(
-      `  - Ítems enriquecidos ES  : ${res.enrichedCatalogCount}`
-    );
-    if (res.seededHistoryRows > 0) {
-      console.log(
-        `  - Serie intradía 7x24    : ${res.seededHistoryRows.toLocaleString()} registros inicializados`
-      );
+    console.log(`  - Alianza (#${houseId}): ${res.aggregatedItemsCount.toLocaleString()} ítems (${res.rawEquipmentAuctions.toLocaleString()} equip + ${res.rawCommodityAuctions.toLocaleString()} comm)`);
+    if (hordeRes) {
+      console.log(`  - Horda (#113)   : ${hordeRes.aggregatedItemsCount.toLocaleString()} ítems (${hordeRes.rawEquipmentAuctions.toLocaleString()} equip + ${hordeRes.rawCommodityAuctions.toLocaleString()} comm)`);
     }
+    if (goblinRes) {
+      console.log(`  - Goblins (#116) : ${goblinRes.aggregatedItemsCount.toLocaleString()} ítems (${goblinRes.rawEquipmentAuctions.toLocaleString()} equip + ${goblinRes.rawCommodityAuctions.toLocaleString()} comm)`);
+    }
+    console.log(`  - Last-Modified Blizzard : ${res.lastModifiedHeader}`);
 
-    // Actualizar automáticamente ForeverMarketData.lua del Addon
+    // Actualizar automáticamente ForeverMarketData.lua del Addon con las 3 subastas
     const addonDir = path.join(process.cwd(), "addon", "ForeverMarketAudit");
     if (fs.existsSync(addonDir)) {
       const luaData = generateForeverMarketDataLua(houseId);
@@ -80,7 +93,7 @@ async function runPollCycle(force = false) {
         "utf-8"
       );
       console.log(
-        `  - ForeverMarketData.lua  : Actualizado en addon/ForeverMarketAudit/ForeverMarketData.lua`
+        `  - ForeverMarketData.lua  : Actualizado con Alianza + Horda + Goblins`
       );
     }
   }
