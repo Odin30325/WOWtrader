@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Forever Market Audit — Inteligencia de Mercado y Arbitraje Intradía (WoW: Forever)",
+  title: "MAD CITY — Terminal de Mercado, Crafteos y 3 Subastas (WoW: Forever)",
   description:
-    "Plataforma híbrida de auditoría de mercado y arbitraje intradía para World of Warcraft: Forever (1.60.1_70399 | Interface 106001).",
+    "Terminal oficial del clan Mad City para World of Warcraft: Forever. Comparador Alianza vs. Horda vs. Goblins (-15%), Laboratorio de 12 Profesiones e Histórico de Velas OHLC.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" className="dark">
-      <body className="min-h-screen bg-[#060a12] text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+      <body className="min-h-screen bg-[#050608] text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
         {children}
       </body>
     </html>

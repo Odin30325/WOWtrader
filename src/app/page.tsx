@@ -49,6 +49,16 @@ interface ArbitrageRow {
   bait_discount_pct: number;
   last_snapshot_time: string;
   last_source: string;
+  alliance_p10?: number;
+  alliance_qty?: number;
+  horde_p10?: number;
+  horde_qty?: number;
+  goblin_p10?: number;
+  goblin_qty?: number;
+  goblin_net_after_cut?: number;
+  goblin_profit_copper?: number;
+  goblin_roi_pct?: number;
+  goblin_verdict?: "sell_goblins" | "empty_goblins" | "stay_faction";
 }
 
 interface ProfessionRecipe {
@@ -126,6 +136,18 @@ interface ItemDetailData {
     peak_p10: number;
     net_profit_copper: number;
     net_roi_pct: number;
+    alliance_p10?: number;
+    alliance_qty?: number;
+    horde_p10?: number;
+    horde_qty?: number;
+    goblin_p10?: number;
+    goblin_qty?: number;
+    goblin_net_after_cut?: number;
+    goblin_profit_copper?: number;
+    goblin_roi_pct?: number;
+    goblin_verdict?: "sell_goblins" | "empty_goblins" | "stay_faction";
+    historical_min_p10?: number;
+    historical_max_p10?: number;
   };
   timeseries: Array<{
     snapshot_time: string;
@@ -135,6 +157,14 @@ interface ItemDetailData {
     median_price: number;
     total_quantity: number;
     source: string;
+  }>;
+  dailyCandles?: Array<{
+    date: string;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
   }>;
   hourlyCurve24h: Array<{
     hour_of_day: number;
@@ -249,7 +279,7 @@ function PaginationBar({
       : "bg-sky-500 text-slate-950 border-sky-400 font-bold";
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#0b1120] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div className="rounded-xl border border-slate-800 bg-[#0a0b0f] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
         <span>
           Hoja{" "}
@@ -401,6 +431,8 @@ export default function ForeverMarketDashboard() {
   const [minLiquidity, setMinLiquidity] = useState<number>(1);
   const [selectedCategory, setSelectedCategory] = useState<string>("Todas");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [onlyGoblinOpportunities, setOnlyGoblinOpportunities] =
+    useState<boolean>(false);
 
   const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [radar, setRadar] = useState<ArbitrageRow[]>([]);
@@ -699,12 +731,20 @@ export default function ForeverMarketDashboard() {
     labVelocityFilter,
   ]);
 
+  const filteredRadar = useMemo(() => {
+    if (!onlyGoblinOpportunities) return radar;
+    return radar.filter((r) => r.goblin_verdict === "sell_goblins");
+  }, [radar, onlyGoblinOpportunities]);
+
   const paginatedRadar = useMemo(() => {
-    const totalPages = Math.max(1, Math.ceil(radar.length / radarPageSize));
+    const totalPages = Math.max(
+      1,
+      Math.ceil(filteredRadar.length / radarPageSize)
+    );
     const safePage = Math.min(Math.max(1, radarPage), totalPages);
     const start = (safePage - 1) * radarPageSize;
-    return radar.slice(start, start + radarPageSize);
-  }, [radar, radarPage, radarPageSize]);
+    return filteredRadar.slice(start, start + radarPageSize);
+  }, [filteredRadar, radarPage, radarPageSize]);
 
   const paginatedProfessions = useMemo(() => {
     const totalPages = Math.max(
@@ -745,48 +785,49 @@ export default function ForeverMarketDashboard() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060a12] text-slate-100">
-      {/* BARRA SUPERIOR / HEADER */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#080d1a]/95 backdrop-blur-md">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-sky-500/20 border border-sky-400/30">
-              <TrendingUp className="w-5 h-5 text-white" />
-            </div>
+    <div className="min-h-screen flex flex-col bg-[#050608] text-zinc-100">
+      {/* BARRA SUPERIOR / HEADER MAD CITY */}
+      <header className="sticky top-0 z-30 border-b border-zinc-800/90 bg-[#08090d]/95 backdrop-blur-md">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/mad-city-logo.jpg"
+              alt="Mad City"
+              className="w-12 h-12 rounded-xl border border-zinc-700/90 shadow-lg shadow-black/70 object-cover bg-black"
+            />
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-                  Forever Market Audit
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-black tracking-widest uppercase text-zinc-100">
+                  MAD CITY
                 </h1>
-                <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                  v1.60.1_70399 · TOC 106001
+                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-zinc-900 text-zinc-300 border border-zinc-700">
+                  Trade Terminal · WoW: Forever
                 </span>
-                <span className="hidden md:inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  dynamic-forever-us + static-forever-us
+                <span className="hidden md:inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                  Alianza · Horda · Goblins (-15%)
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Auditoría de Armas, Armaduras, Materiales y las 12 Profesiones
-                Oficiales · Algoritmo P10 Anti-Manipulación
+              <p className="text-xs text-zinc-400">
+                Comparador de 3 Subastas, Crafteos de 12 Profesiones e Histórico de Velas OHLC
               </p>
             </div>
           </div>
 
-          {/* Controles Globales: Selector de House ID y Sincronización Blizzard */}
+          {/* Controles Globales: Facción Base, Sincronización Blizzard y Addon Lua */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-1.5">
-              <Layers className="w-4 h-4 text-sky-400" />
-              <span className="text-xs text-slate-400">Mercado (House):</span>
+            <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5">
+              <Layers className="w-4 h-4 text-emerald-400" />
+              <span className="text-xs text-zinc-400">Tu Facción:</span>
               <select
                 value={houseId}
                 onChange={(e) => setHouseId(Number(e.target.value))}
-                className="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs sm:text-sm font-semibold text-zinc-100 focus:outline-none cursor-pointer"
               >
-                <option value={110} className="bg-slate-900 text-white">
-                  #110 — Alianza Principal (US Rulesets 1/2/3/15)
+                <option value={110} className="bg-zinc-950 text-zinc-100">
+                  #110 — Alianza (Principal)
                 </option>
-                <option value={113} className="bg-slate-900 text-white">
-                  #113 — Casa de Subastas #113 (US Mega-House)
+                <option value={113} className="bg-zinc-950 text-zinc-100">
+                  #113 — Horda (Principal)
                 </option>
               </select>
             </div>
@@ -794,20 +835,22 @@ export default function ForeverMarketDashboard() {
             <button
               onClick={handleSyncBlizzardNow}
               disabled={syncingBlizzard}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white transition shadow-sm shadow-sky-500/20"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 border border-zinc-700 transition"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 ${syncingBlizzard ? "animate-spin" : ""}`}
+                className={`w-3.5 h-3.5 text-emerald-400 ${
+                  syncingBlizzard ? "animate-spin" : ""
+                }`}
               />
               {syncingBlizzard
-                ? "Consultando Blizzard..."
+                ? "Sincronizando..."
                 : "Sincronizar API Blizzard"}
             </button>
 
             <a
               href={`/api/addon/export?houseId=${houseId}`}
               download="ForeverMarketData.lua"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 transition"
             >
               <Download className="w-3.5 h-3.5" />
               ForeverMarketData.lua
@@ -817,11 +860,11 @@ export default function ForeverMarketDashboard() {
 
         {/* Notificación de sincronización */}
         {syncMessage && (
-          <div className="bg-sky-950/80 border-t border-sky-800/50 px-6 py-2 text-xs text-sky-200 flex items-center justify-between max-w-[1600px] mx-auto">
+          <div className="bg-zinc-950 border-t border-zinc-800 px-6 py-2 text-xs text-emerald-300 flex items-center justify-between max-w-[1600px] mx-auto">
             <span>{syncMessage}</span>
             <button
               onClick={() => setSyncMessage(null)}
-              className="text-sky-400 hover:text-white ml-4"
+              className="text-zinc-400 hover:text-white ml-4"
             >
               ✕
             </button>
@@ -829,29 +872,17 @@ export default function ForeverMarketDashboard() {
         )}
 
         {/* NAVEGACIÓN DE LAS 4 VISTAS PRINCIPALES */}
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-slate-800/60 pt-1">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-zinc-800/70 pt-1">
           <button
             onClick={() => setActiveTab("radar")}
             className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap ${
               activeTab === "radar"
-                ? "border-sky-400 text-sky-300 bg-sky-500/10 rounded-t-lg"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                ? "border-emerald-400 text-emerald-300 bg-emerald-500/10 rounded-t-lg"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Activity className="w-4 h-4" />
-            1. Radar de Arbitraje (Equipo, Armas y Materiales)
-          </button>
-
-          <button
-            onClick={() => setActiveTab("detail")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap ${
-              activeTab === "detail"
-                ? "border-emerald-400 text-emerald-300 bg-emerald-500/10 rounded-t-lg"
-                : "border-transparent text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <BarChart3 className="w-4 h-4" />
-            2. Curva Horaria 24h & Heatmap Semanal
+            1. Materiales & Comparador 3 Subastas
           </button>
 
           <button
@@ -859,24 +890,36 @@ export default function ForeverMarketDashboard() {
             className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap ${
               activeTab === "professions"
                 ? "border-amber-400 text-amber-300 bg-amber-500/10 rounded-t-lg"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Hammer className="w-4 h-4" />
-            3. Laboratorio de 12 Profesiones (
+            2. Laboratorio de 12 Profesiones (
             {overview?.total_recipes?.toLocaleString() || "2,310"} Recetas)
+          </button>
+
+          <button
+            onClick={() => setActiveTab("detail")}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap ${
+              activeTab === "detail"
+                ? "border-zinc-200 text-zinc-100 bg-zinc-800/60 rounded-t-lg"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            3. Histórico de Mercado (Velas OHLC)
           </button>
 
           <button
             onClick={() => setActiveTab("clan")}
             className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap ${
               activeTab === "clan"
-                ? "border-purple-400 text-purple-300 bg-purple-500/10 rounded-t-lg"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                ? "border-violet-400 text-violet-300 bg-violet-500/10 rounded-t-lg"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Users className="w-4 h-4" />
-            4. Zona del Clan & Addon In-Game
+            4. Zona Mad City & Addon In-Game
           </button>
         </div>
       </header>
@@ -885,23 +928,23 @@ export default function ForeverMarketDashboard() {
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
         {/* TARJETAS KPI DE ESTADO DEL MERCADO */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-xl border border-slate-800/90 bg-[#0b1120] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="rounded-xl border border-zinc-800/90 bg-[#0a0b0f] p-4">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>Ítems Activos en Subasta (House #{houseId})</span>
-              <Sparkles className="w-4 h-4 text-sky-400" />
+              <Sparkles className="w-4 h-4 text-zinc-300" />
             </div>
-            <div className="mt-1.5 text-2xl font-bold text-white">
+            <div className="mt-1.5 text-2xl font-bold text-zinc-100">
               {overview
                 ? overview.total_items_tracked.toLocaleString()
                 : "..."}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
-              Armas, Armaduras, Bolsas, Recetas, Consumibles y Materias Primas
+            <div className="mt-1 text-[11px] text-zinc-500">
+              Materiales, Cajones, Armas, Armaduras, Bolsas y Consumibles
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800/90 bg-[#0b1120] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="rounded-xl border border-zinc-800/90 bg-[#0a0b0f] p-4">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>Volumen Total Activo (Unidades)</span>
               <Layers className="w-4 h-4 text-emerald-400" />
             </div>
@@ -910,14 +953,13 @@ export default function ForeverMarketDashboard() {
                 ? overview.total_market_volume.toLocaleString()
                 : "..."}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
-              Suma de <code className="text-emerald-300">/auctions/{houseId}</code>{" "}
-              + <code className="text-emerald-300">/commodities</code>
+            <div className="mt-1 text-[11px] text-zinc-500">
+              Comparando Alianza (#110) · Horda (#113) · Goblins (#116)
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800/90 bg-[#0b1120] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="rounded-xl border border-zinc-800/90 bg-[#0a0b0f] p-4">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>Recetas Oficiales Forever Auditadas</span>
               <Hammer className="w-4 h-4 text-amber-400" />
             </div>
@@ -926,28 +968,27 @@ export default function ForeverMarketDashboard() {
                 ? overview.total_recipes.toLocaleString()
                 : professions.length.toLocaleString()}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
-              12 Profesiones y Subprofesiones desde{" "}
-              <code className="text-amber-300">static-forever-us</code>
+            <div className="mt-1 text-[11px] text-zinc-500">
+              12 Profesiones con flujo de ventas (uds/h y uds/día)
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800/90 bg-[#0b1120] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="rounded-xl border border-zinc-800/90 bg-[#0a0b0f] p-4">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>Filtro Anti-Manipulación Activo</span>
-              <ShieldAlert className="w-4 h-4 text-rose-400" />
+              <ShieldAlert className="w-4 h-4 text-emerald-400" />
             </div>
-            <div className="mt-1.5 text-lg font-bold text-white flex items-center gap-2">
-              Percentil 10 Ponderado (P10)
+            <div className="mt-1.5 text-lg font-bold text-zinc-100">
+              Suelo Real P10 + Corte Goblin 15%
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
-              Descarta automáticamente subastas trampa de 1c y descuenta 5% AH cut
+            <div className="mt-1 text-[11px] text-zinc-500">
+              Descarta baits de 1c y calcula comisión 5% facción / 15% Goblins
             </div>
           </div>
         </section>
 
         {/* =====================================================================
-            VISTA 1: RADAR DE ARBITRAJE INTRADÍA (VISTA PRINCIPAL)
+            VISTA 1: MATERIALES Y COMPARADOR DE 3 SUBASTAS (ALIANZA · HORDA · GOBLINS)
         ===================================================================== */}
         {activeTab === "radar" && (
           <section className="space-y-4">
@@ -955,19 +996,18 @@ export default function ForeverMarketDashboard() {
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {[
                 "Todas",
-                "Armas",
-                "Armaduras",
-                "Bolsas y Contenedores",
-                "Alquimia y Pociones",
-                "Cocina y Pesca",
-                "Ingeniería",
                 "Minería",
                 "Herboristería",
                 "Sastrería y Peletería",
+                "Ingeniería",
+                "Alquimia y Pociones",
+                "Cocina y Pesca",
                 "Encantamiento",
-                "Primeros auxilios",
-                "Recetas y Patrones",
                 "Cajones Forever",
+                "Armas",
+                "Armaduras",
+                "Bolsas y Contenedores",
+                "Recetas y Patrones",
                 "Proyectiles y Munición",
               ].map((cat) => (
                 <button
@@ -975,8 +1015,8 @@ export default function ForeverMarketDashboard() {
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition ${
                     selectedCategory === cat
-                      ? "bg-sky-500 text-slate-950 border-sky-400 shadow-sm"
-                      : "bg-[#0b1120] text-slate-300 border-slate-800 hover:border-slate-600"
+                      ? "bg-emerald-500 text-zinc-950 border-emerald-400 shadow-sm"
+                      : "bg-[#0a0b0f] text-zinc-300 border-zinc-800 hover:border-zinc-600"
                   }`}
                 >
                   {cat}
@@ -984,63 +1024,71 @@ export default function ForeverMarketDashboard() {
               ))}
             </div>
 
-            {/* Barra de Búsqueda y Filtro de Liquidez */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4 flex flex-wrap items-center justify-between gap-4">
+            {/* Barra de Búsqueda, Filtro de Liquidez y Filtro Goblins */}
+            <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3 flex-1">
                 {/* Buscador */}
                 <div className="relative min-w-[260px] flex-1 max-w-md">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar espada, armadura, bolsa, poción, mena, C-GUR o ID..."
-                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-900 border border-slate-700/80 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                    placeholder="Buscar material, mena, hierba, barra, cajón, poción o ID..."
+                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
                 {/* Filtro de Liquidez */}
-                <div className="flex items-center gap-2.5 bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2">
+                <div className="flex items-center gap-2.5 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2">
                   <Filter className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-xs text-slate-300 font-medium">
-                    Liquidez Mínima:
+                  <span className="text-xs text-zinc-300 font-medium">
+                    Stock Mínimo:
                   </span>
                   <select
                     value={minLiquidity}
                     onChange={(e) => setMinLiquidity(Number(e.target.value))}
-                    className="bg-slate-800 text-xs font-semibold text-emerald-300 rounded px-2 py-0.5 focus:outline-none border border-emerald-500/30"
+                    className="bg-zinc-900 text-xs font-semibold text-emerald-300 rounded px-2 py-0.5 focus:outline-none border border-emerald-500/30"
                   >
-                    <option value={1}>
-                      ≥ 1 ud (Incluir Armas, Armaduras, Bolsas y Materiales)
-                    </option>
-                    <option value={5}>
-                      ≥ 5 uds (Equipamiento Frecuente y Consumibles)
-                    </option>
-                    <option value={50}>
-                      ≥ 50 uds (Alta Liquidez: Materias Primas y Consumibles)
-                    </option>
-                    <option value={250}>
-                      ≥ 250 uds (Commodities de Gran Volumen)
-                    </option>
+                    <option value={1}>≥ 1 ud (Todo el Catálogo)</option>
+                    <option value={10}>≥ 10 uds (Materiales y Consumibles)</option>
+                    <option value={50}>≥ 50 uds (Alta Liquidez)</option>
+                    <option value={250}>≥ 250 uds (Commodities Masivos)</option>
                   </select>
                 </div>
+
+                {/* Checkbox Arbitraje Goblins */}
+                <label className="inline-flex items-center gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyGoblinOpportunities}
+                    onChange={(e) => {
+                      setOnlyGoblinOpportunities(e.target.checked);
+                      setRadarPage(1);
+                    }}
+                    className="rounded accent-amber-500"
+                  />
+                  <span>Solo Conviene en Goblins (-15% cut)</span>
+                </label>
               </div>
 
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-zinc-400">
                 Total:{" "}
-                <span className="text-white font-semibold">{radar.length}</span>{" "}
-                objetos · Haz clic en cualquiera para ver su{" "}
+                <span className="text-zinc-100 font-semibold">
+                  {filteredRadar.length}
+                </span>{" "}
+                objetos · Clic en cualquiera para ver{" "}
                 <span className="text-emerald-400 font-medium">
-                  Curva 24h y Heatmap
+                  Velas OHLC
                 </span>
               </div>
             </div>
 
-            {/* Paginación Superior del Radar (10 en 10) */}
-            {!loadingDashboard && radar.length > 0 && (
+            {/* Paginación Superior (10 en 10) */}
+            {!loadingDashboard && filteredRadar.length > 0 && (
               <PaginationBar
                 currentPage={radarPage}
-                totalItems={radar.length}
+                totalItems={filteredRadar.length}
                 pageSize={radarPageSize}
                 onPageChange={setRadarPage}
                 onPageSizeChange={(size) => {
@@ -1052,175 +1100,202 @@ export default function ForeverMarketDashboard() {
               />
             )}
 
-            {/* Tabla del Radar Intradía */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b1120] overflow-hidden shadow-xl">
+            {/* Tabla Comparadora de las 3 Casas de Subastas */}
+            <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] overflow-hidden shadow-2xl">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-800 bg-slate-900/80 text-[11px] uppercase tracking-wider text-slate-400">
-                      <th className="py-3.5 px-4">Objeto (WoW: Forever)</th>
-                      <th className="py-3.5 px-3">Hora Ideal Compra (Valle)</th>
-                      <th className="py-3.5 px-3">Precio P10 Valle</th>
-                      <th className="py-3.5 px-3">Hora Ideal Venta (Pico)</th>
-                      <th className="py-3.5 px-3">Precio P10 Pico</th>
+                    <tr className="border-b border-zinc-800 bg-zinc-950/90 text-[11px] uppercase tracking-wider text-zinc-400">
+                      <th className="py-3.5 px-4">Objeto / Material</th>
+                      <th className="py-3.5 px-3">Alianza (#110)</th>
+                      <th className="py-3.5 px-3">Horda (#113)</th>
+                      <th className="py-3.5 px-3">Goblins (#116)</th>
+                      <th className="py-3.5 px-3">Neto Goblins (-15%)</th>
                       <th className="py-3.5 px-3 text-right">
-                        Volumen / Lotes
-                      </th>
-                      <th className="py-3.5 px-3 text-right">
-                        Ganancia Neta / Ud
+                        Ganancia en Goblins
                       </th>
                       <th className="py-3.5 px-4 text-right">
-                        ROI Neto (tras 5% AH cut)
+                        Veredicto Goblins
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60 text-xs sm:text-sm">
+                  <tbody className="divide-y divide-zinc-800/60 text-xs sm:text-sm">
                     {loadingDashboard ? (
                       <tr>
                         <td
-                          colSpan={8}
-                          className="py-12 text-center text-slate-400"
+                          colSpan={7}
+                          className="py-12 text-center text-zinc-400"
                         >
-                          Calculando oportunidades de arbitraje intradía...
+                          Cargando comparativa de Alianza, Horda y Goblins...
                         </td>
                       </tr>
                     ) : paginatedRadar.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={8}
-                          className="py-12 text-center text-slate-400"
+                          colSpan={7}
+                          className="py-12 text-center text-zinc-400"
                         >
                           No se encontraron objetos con los filtros actuales.
                         </td>
                       </tr>
                     ) : (
-                      paginatedRadar.map((item) => (
-                        <tr
-                          key={item.item_id}
-                          onClick={() => handleOpenItemDetail(item.item_id)}
-                          className="hover:bg-slate-800/50 transition cursor-pointer group"
-                        >
-                          {/* Objeto */}
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
-                              <SafeItemIcon
-                                src={item.icon_url}
-                                alt={item.name_es}
-                                className="w-9 h-9 rounded-lg border border-slate-700 group-hover:border-sky-400 transition object-cover bg-slate-950 shrink-0"
-                              />
-                              <div>
-                                <div className="font-semibold text-white group-hover:text-sky-300 transition flex items-center gap-2 flex-wrap">
-                                  <span>{item.name_es}</span>
-                                  {item.item_id > 200000 && (
-                                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                      FOREVER
+                      paginatedRadar.map((item) => {
+                        const aP10 = item.alliance_p10 || 0;
+                        const aQty = item.alliance_qty || 0;
+                        const hP10 = item.horde_p10 || 0;
+                        const hQty = item.horde_qty || 0;
+                        const gP10 = item.goblin_p10 || 0;
+                        const gQty = item.goblin_qty || 0;
+                        const gNet = item.goblin_net_after_cut || 0;
+                        const gProfit = item.goblin_profit_copper || 0;
+                        const gRoi = item.goblin_roi_pct || 0;
+                        const verdict = item.goblin_verdict || "stay_faction";
+
+                        return (
+                          <tr
+                            key={item.item_id}
+                            onClick={() => handleOpenItemDetail(item.item_id)}
+                            className="hover:bg-zinc-900/70 transition cursor-pointer group"
+                          >
+                            {/* Objeto */}
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                <SafeItemIcon
+                                  src={item.icon_url}
+                                  alt={item.name_es}
+                                  className="w-9 h-9 rounded-lg border border-zinc-700 group-hover:border-emerald-400 transition object-cover bg-zinc-950 shrink-0"
+                                />
+                                <div>
+                                  <div className="font-semibold text-zinc-100 group-hover:text-emerald-300 transition flex items-center gap-2 flex-wrap">
+                                    <span>{item.name_es}</span>
+                                    {item.item_id > 200000 && (
+                                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-violet-500/20 text-violet-300 border border-violet-500/30">
+                                        FOREVER
+                                      </span>
+                                    )}
+                                    {item.has_bait_warning && (
+                                      <span
+                                        title={`Bait filtrado: mínimo en ${formatCopperText(
+                                          item.current_min_price
+                                        )} (-${
+                                          item.bait_discount_pct
+                                        }% bajo P10)`}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                      >
+                                        <AlertTriangle className="w-3 h-3" />
+                                        Bait Filtrado
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-zinc-400 flex items-center gap-2 mt-0.5">
+                                    <span>ID #{item.item_id}</span>
+                                    <span>·</span>
+                                    <span className="text-zinc-300 font-medium">
+                                      {item.category}
                                     </span>
-                                  )}
-                                  {item.has_bait_warning && (
-                                    <span
-                                      title={`Bait detectado: mínimo en ${formatCopperText(
-                                        item.current_min_price
-                                      )} (-${
-                                        item.bait_discount_pct
-                                      }% bajo el P10 real)`}
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                                    >
-                                      <AlertTriangle className="w-3 h-3" />
-                                      Bait Filtrado
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
-                                  <span>ID #{item.item_id}</span>
-                                  <span>·</span>
-                                  <span className="text-sky-300/90 font-medium">
-                                    {item.category}
-                                  </span>
-                                  <span>·</span>
-                                  <span>
-                                    P10 Actual:{" "}
-                                    <WowMoney
-                                      copper={item.current_p10_price}
-                                      compact
-                                    />
-                                  </span>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          </td>
+                            </td>
 
-                          {/* Hora Ideal Compra (Valle) */}
-                          <td className="py-3 px-3">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-xs font-semibold">
-                              <ArrowDownRight className="w-3.5 h-3.5" />
-                              {String(item.valley_hour).padStart(2, "0")}:00 UTC
-                            </span>
-                          </td>
+                            {/* Alianza (#110) */}
+                            <td className="py-3 px-3">
+                              {aP10 > 0 ? (
+                                <div>
+                                  <WowMoney copper={aP10} />
+                                  <div className="text-[11px] text-zinc-500 font-mono">
+                                    {aQty.toLocaleString()} uds
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-zinc-600">
+                                  Sin ofertas
+                                </span>
+                              )}
+                            </td>
 
-                          {/* Precio P10 Valle */}
-                          <td className="py-3 px-3">
-                            <WowMoney copper={item.valley_p10} />
-                          </td>
+                            {/* Horda (#113) */}
+                            <td className="py-3 px-3">
+                              {hP10 > 0 ? (
+                                <div>
+                                  <WowMoney copper={hP10} />
+                                  <div className="text-[11px] text-zinc-500 font-mono">
+                                    {hQty.toLocaleString()} uds
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-zinc-600">
+                                  Sin ofertas
+                                </span>
+                              )}
+                            </td>
 
-                          {/* Hora Ideal Venta (Pico) */}
-                          <td className="py-3 px-3">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-xs font-semibold">
-                              <ArrowUpRight className="w-3.5 h-3.5" />
-                              {String(item.peak_hour).padStart(2, "0")}:00 UTC
-                            </span>
-                          </td>
+                            {/* Goblins (#116) */}
+                            <td className="py-3 px-3">
+                              {gP10 > 0 ? (
+                                <div>
+                                  <WowMoney copper={gP10} />
+                                  <div className="text-[11px] text-amber-400/80 font-mono">
+                                    {gQty.toLocaleString()} uds
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-zinc-500">
+                                  Vacío
+                                </span>
+                              )}
+                            </td>
 
-                          {/* Precio P10 Pico */}
-                          <td className="py-3 px-3">
-                            <WowMoney copper={item.peak_p10} />
-                          </td>
+                            {/* Neto Goblins (-15%) */}
+                            <td className="py-3 px-3">
+                              {gNet > 0 ? (
+                                <WowMoney copper={gNet} />
+                              ) : (
+                                <span className="text-xs text-zinc-600">—</span>
+                              )}
+                            </td>
 
-                          {/* Volumen Diario */}
-                          <td className="py-3 px-3 text-right font-mono">
-                            <div className="text-slate-100 font-semibold">
-                              {item.total_quantity.toLocaleString()} uds
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              {item.num_listings} lotes
-                            </div>
-                          </td>
+                            {/* Ganancia Neta en Goblins */}
+                            <td className="py-3 px-3 text-right">
+                              {gP10 > 0 ? (
+                                <WowMoney copper={gProfit} showSign />
+                              ) : (
+                                <span className="text-xs text-zinc-500">
+                                  Fijar precio
+                                </span>
+                              )}
+                            </td>
 
-                          {/* Ganancia Neta / Ud */}
-                          <td className="py-3 px-3 text-right">
-                            <WowMoney
-                              copper={item.net_profit_copper}
-                              showSign
-                            />
-                          </td>
-
-                          {/* ROI Neto (tras 5% AH cut) */}
-                          <td className="py-3 px-4 text-right">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-xs font-bold ${
-                                item.net_roi_pct >= 25
-                                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                  : item.net_roi_pct > 0
-                                  ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-                                  : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                              }`}
-                            >
-                              {item.net_roi_pct > 0 ? "+" : ""}
-                              {item.net_roi_pct.toFixed(1)}%
-                            </span>
-                          </td>
-                        </tr>
-                      ))
+                            {/* Veredicto Goblins */}
+                            <td className="py-3 px-4 text-right">
+                              {verdict === "sell_goblins" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                  ¡Goblins! +{gRoi.toFixed(1)}%
+                                </span>
+                              ) : verdict === "empty_goblins" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35">
+                                  Mercado Vacío
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-xs font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">
+                                  Mejor en Facción
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* Paginación Inferior del Radar (10 en 10) */}
-            {!loadingDashboard && radar.length > 0 && (
+            {/* Paginación Inferior (10 en 10) */}
+            {!loadingDashboard && filteredRadar.length > 0 && (
               <PaginationBar
                 currentPage={radarPage}
-                totalItems={radar.length}
+                totalItems={filteredRadar.length}
                 pageSize={radarPageSize}
                 onPageChange={setRadarPage}
                 onPageSizeChange={(size) => {
@@ -1235,53 +1310,52 @@ export default function ForeverMarketDashboard() {
         )}
 
         {/* =====================================================================
-            VISTA 2: CURVA HORARIA 24H Y HEATMAP SEMANAL (DETALLE DE ÍTEM)
+            VISTA 3: HISTÓRICO DE MERCADO (VELAS OHLC ESTILO MARKETCAP / TRADING)
         ===================================================================== */}
         {activeTab === "detail" && (
           <section className="space-y-5">
             {/* Barra de selección rápida de ítem */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 {itemDetail?.item && (
                   <SafeItemIcon
                     src={itemDetail.item.icon_url}
                     alt={itemDetail.item.name_es}
-                    className="w-12 h-12 rounded-xl border border-sky-500/40 object-cover bg-slate-950 shrink-0"
+                    className="w-12 h-12 rounded-xl border border-zinc-700 object-cover bg-zinc-950 shrink-0"
                   />
                 )}
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold text-white">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-lg font-bold text-zinc-100">
                       {itemDetail?.item.name_es || "Cargando objeto..."}
                     </h2>
-                    <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                    <span className="text-xs px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-800 font-mono">
                       ID #{selectedItemId}
                     </span>
-                    <span className="text-xs px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                    <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                       {itemDetail?.item.category}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Análisis de profundidad horaria (P10 ponderado por volumen) y
-                    ciclo semanal de bandas en House #{houseId}
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Histórico de Velas OHLC (Mínimos y Máximos por Día) + Comparativa Alianza / Horda / Goblins
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400">Cambiar objeto:</span>
+                <span className="text-xs text-zinc-400">Cambiar objeto:</span>
                 <select
                   value={selectedItemId}
                   onChange={(e) => setSelectedItemId(Number(e.target.value))}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs sm:text-sm text-white font-medium focus:outline-none focus:border-sky-500 max-w-xs"
+                  className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs sm:text-sm text-zinc-100 font-medium focus:outline-none focus:border-emerald-500 max-w-xs"
                 >
                   {radar.map((r) => (
                     <option
                       key={r.item_id}
                       value={r.item_id}
-                      className="bg-slate-900 text-white"
+                      className="bg-zinc-950 text-zinc-100"
                     >
-                      {r.name_es} (#{r.item_id}) — ROI +{r.net_roi_pct.toFixed(1)}%
+                      {r.name_es} (#{r.item_id})
                     </option>
                   ))}
                 </select>
@@ -1289,231 +1363,142 @@ export default function ForeverMarketDashboard() {
             </div>
 
             {loadingDetail || !itemDetail ? (
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-12 text-center text-slate-400">
-                Cargando curva horaria 24h y mapa de calor 7x24...
+              <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-12 text-center text-zinc-400">
+                Cargando histórico de velas OHLC...
               </div>
             ) : (
               <>
-                {/* Tarjetas de Resumen del Ítem */}
+                {/* Tarjetas de Comparativa de las 3 Subastas + Rango Histórico */}
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-3.5">
-                    <div className="text-[11px] text-slate-400">
-                      Suelo Real Actual (P10)
+                  <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-3.5">
+                    <div className="text-[11px] text-zinc-400">
+                      Alianza (#110) — P10
                     </div>
                     <div className="mt-1 text-base font-bold">
-                      <WowMoney copper={itemDetail.item.current_p10} />
+                      <WowMoney copper={itemDetail.item.alliance_p10 || itemDetail.item.current_p10} />
                     </div>
-                    <div className="mt-1 text-[11px] text-slate-500">
-                      Mínimo crudo:{" "}
-                      {formatCopperText(itemDetail.item.current_min)}
+                    <div className="mt-1 text-[11px] text-zinc-500">
+                      Stock: {(itemDetail.item.alliance_qty || itemDetail.item.current_quantity).toLocaleString()} uds
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-3.5">
+                    <div className="text-[11px] text-zinc-400">
+                      Horda (#113) — P10
+                    </div>
+                    <div className="mt-1 text-base font-bold">
+                      {itemDetail.item.horde_p10 ? (
+                        <WowMoney copper={itemDetail.item.horde_p10} />
+                      ) : (
+                        <span className="text-zinc-500 text-sm">Sin ofertas</span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-[11px] text-zinc-500">
+                      Stock: {(itemDetail.item.horde_qty || 0).toLocaleString()} uds
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-3.5">
+                    <div className="text-[11px] text-amber-300 font-medium">
+                      Goblins (#116) — Neto (-15%)
+                    </div>
+                    <div className="mt-1 text-base font-bold">
+                      {itemDetail.item.goblin_p10 ? (
+                        <WowMoney copper={itemDetail.item.goblin_net_after_cut || 0} />
+                      ) : (
+                        <span className="text-amber-200/70 text-sm">Mercado vacío</span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-[11px] text-amber-400/80">
+                      {itemDetail.item.goblin_verdict === "sell_goblins"
+                        ? `¡Conviene Goblins! (+${(itemDetail.item.goblin_roi_pct || 0).toFixed(1)}%)`
+                        : itemDetail.item.goblin_p10
+                        ? `P10 Bruto: ${formatCopperText(itemDetail.item.goblin_p10)}`
+                        : "Sin competencia en Goblins"}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-3.5">
+                    <div className="text-[11px] text-zinc-400">
+                      Mínimo Histórico (P10)
+                    </div>
+                    <div className="mt-1 text-base font-bold">
+                      <WowMoney copper={itemDetail.item.historical_min_p10 || itemDetail.item.current_p10} />
+                    </div>
+                    <div className="mt-1 text-[11px] text-zinc-500">
+                      Soporte del período auditado
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-3.5">
                     <div className="text-[11px] text-emerald-300 font-medium">
-                      Hora Valle Compra (
-                      {String(itemDetail.item.valley_hour).padStart(2, "0")}:00
-                      UTC)
+                      Máximo Histórico (P10)
                     </div>
                     <div className="mt-1 text-base font-bold">
-                      <WowMoney copper={itemDetail.item.valley_p10} />
+                      <WowMoney copper={itemDetail.item.historical_max_p10 || itemDetail.item.current_p10} />
                     </div>
                     <div className="mt-1 text-[11px] text-emerald-400/80">
-                      Acumular stock en madrugada
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-950/15 p-3.5">
-                    <div className="text-[11px] text-amber-300 font-medium">
-                      Hora Pico Venta (
-                      {String(itemDetail.item.peak_hour).padStart(2, "0")}:00
-                      UTC)
-                    </div>
-                    <div className="mt-1 text-base font-bold">
-                      <WowMoney copper={itemDetail.item.peak_p10} />
-                    </div>
-                    <div className="mt-1 text-[11px] text-amber-400/80">
-                      Demanda máxima pre-raid
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-3.5">
-                    <div className="text-[11px] text-slate-400">
-                      Ganancia Neta / Ud (tras 5% AH)
-                    </div>
-                    <div className="mt-1 text-base font-bold">
-                      <WowMoney
-                        copper={itemDetail.item.net_profit_copper}
-                        showSign
-                      />
-                    </div>
-                    <div className="mt-1 text-[11px] text-emerald-400 font-semibold">
-                      ROI Neto: +{itemDetail.item.net_roi_pct.toFixed(1)}%
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-3.5">
-                    <div className="text-[11px] text-slate-400">
-                      Liquidez Actual Disponible
-                    </div>
-                    <div className="mt-1 text-lg font-bold text-white font-mono">
-                      {itemDetail.item.current_quantity.toLocaleString()} uds
-                    </div>
-                    <div className="mt-1 text-[11px] text-slate-400">
-                      en {itemDetail.item.num_listings} lotes activos
+                      Techo del período auditado
                     </div>
                   </div>
                 </div>
 
-                {/* Gráfico TradingView Lightweight Charts */}
+                {/* Gráfico TradingView OHLC Velas Japonesas + MarketCap */}
                 <IntradayChart
                   data={itemDetail.timeseries}
+                  dailyCandles={itemDetail.dailyCandles || []}
                   itemName={itemDetail.item.name_es}
                 />
 
-                {/* Perfil Horario 24h + Heatmap Semanal 7 Días x 24 Horas */}
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-                  {/* Perfil Horario 24h */}
-                  <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-                    <h3 className="text-sm font-bold text-white mb-1">
-                      Curva Horaria Promedio 24h (UTC)
+                {/* Tabla Resumen Diario de Velas (OHLC por Día) */}
+                {itemDetail.dailyCandles && itemDetail.dailyCandles.length > 0 && (
+                  <div className="rounded-xl border border-zinc-800 bg-[#0a0b0f] p-4">
+                    <h3 className="text-sm font-bold text-zinc-100 mb-1">
+                      Resumen Diario de Precios (Mínimo / Máximo / Cierre)
                     </h3>
-                    <p className="text-xs text-slate-400 mb-3">
-                      Comparativa de precio suelo{" "}
-                      <code className="text-emerald-300">p10_price</code> por
-                      hora del día (00h a 23h)
+                    <p className="text-xs text-zinc-400 mb-3">
+                      Histórico diario consolidado estilo MarketCap para identificar soportes y resistencias
                     </p>
-                    <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
-                      {itemDetail.hourlyCurve24h.map((h) => {
-                        const pctWidth =
-                          maxHeatP10 > 0
-                            ? Math.max(
-                                15,
-                                Math.round((h.avg_p10 / maxHeatP10) * 100)
-                              )
-                            : 50;
-                        const isValley =
-                          h.hour_of_day === itemDetail.item.valley_hour;
-                        const isPeak =
-                          h.hour_of_day === itemDetail.item.peak_hour;
-
-                        return (
-                          <div
-                            key={h.hour_of_day}
-                            className="flex items-center gap-2 text-xs"
-                          >
-                            <span className="w-12 font-mono text-slate-400">
-                              {String(h.hour_of_day).padStart(2, "0")}:00
-                            </span>
-                            <div className="flex-1 h-5 bg-slate-900 rounded overflow-hidden relative flex items-center">
-                              <div
-                                style={{ width: `${pctWidth}%` }}
-                                className={`h-full transition-all ${
-                                  isValley
-                                    ? "bg-emerald-500/60"
-                                    : isPeak
-                                    ? "bg-amber-500/65"
-                                    : "bg-sky-500/30"
-                                }`}
-                              />
-                              <span className="absolute left-2 text-[11px] font-mono text-white">
-                                {formatCopperText(h.avg_p10)}
-                              </span>
-                            </div>
-                            <span className="w-16 text-right font-mono text-[11px] text-slate-400">
-                              {h.avg_quantity.toLocaleString()}u
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Mapa de Calor 7 Días x 24 Horas */}
-                  <div className="xl:col-span-2 rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-white">
-                          Mapa de Calor Semanal (7 Días × 24 Horas UTC)
-                        </h3>
-                        <p className="text-xs text-slate-400">
-                          Verde = Horas Valle (Acumular Stock barato) ·
-                          Ámbar/Rojo = Horas Pico de Raid (Vender con máximo
-                          margen)
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span className="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 border border-emerald-500/50">
-                          Compra Valle
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                          Neutral
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-500/40">
-                          Demanda Alta
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-rose-500/35 text-rose-100 border border-rose-500/60">
-                          Pico Raid
-                        </span>
-                      </div>
-                    </div>
-
                     <div className="overflow-x-auto">
-                      <table className="w-full border-separate border-spacing-1 text-center">
+                      <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr>
-                            <th className="text-left text-[11px] text-slate-400 font-medium px-2 py-1">
-                              Día \ Hora
-                            </th>
-                            {Array.from({ length: 24 }, (_, hr) => (
-                              <th
-                                key={hr}
-                                className="text-[10px] font-mono text-slate-400 px-1 py-1"
-                              >
-                                {String(hr).padStart(2, "0")}h
-                              </th>
-                            ))}
+                          <tr className="border-b border-zinc-800 text-zinc-400 uppercase text-[11px]">
+                            <th className="py-2.5 px-3">Fecha (UTC)</th>
+                            <th className="py-2.5 px-3">Apertura</th>
+                            <th className="py-2.5 px-3">Mínimo del Día</th>
+                            <th className="py-2.5 px-3">Máximo del Día</th>
+                            <th className="py-2.5 px-3">Cierre</th>
+                            <th className="py-2.5 px-3 text-right">Volumen Prom.</th>
                           </tr>
                         </thead>
-                        <tbody>
-                          {DAY_LABELS.map((dayLabel, dow) => (
-                            <tr key={dow}>
-                              <td className="text-left text-xs font-medium text-slate-300 px-2 py-1.5 whitespace-nowrap">
-                                {dayLabel}
+                        <tbody className="divide-y divide-zinc-800/60 font-mono">
+                          {[...itemDetail.dailyCandles].reverse().map((c) => (
+                            <tr key={c.date} className="hover:bg-zinc-900/60">
+                              <td className="py-2.5 px-3 text-zinc-200 font-semibold">
+                                {c.date}
                               </td>
-                              {Array.from({ length: 24 }, (_, hr) => {
-                                const cell = itemDetail.heatmap7x24.find(
-                                  (c) =>
-                                    c.day_of_week === dow &&
-                                    c.hour_of_day === hr
-                                );
-                                const val = cell?.avg_p10 || 0;
-                                return (
-                                  <td
-                                    key={hr}
-                                    title={`${dayLabel} ${String(hr).padStart(
-                                      2,
-                                      "0"
-                                    )}:00 UTC — P10: ${formatCopperText(
-                                      val
-                                    )} (Vol: ${
-                                      cell?.avg_quantity?.toLocaleString() || 0
-                                    } uds)`}
-                                    className={`text-[10px] font-mono rounded border px-1 py-2 transition hover:scale-105 cursor-default ${getHeatmapCellColor(
-                                      val
-                                    )}`}
-                                  >
-                                    {val > 0 ? formatCopperText(val) : "-"}
-                                  </td>
-                                );
-                              })}
+                              <td className="py-2.5 px-3">
+                                <WowMoney copper={c.open} compact />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <WowMoney copper={c.low} compact />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <WowMoney copper={c.high} compact />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <WowMoney copper={c.close} compact />
+                              </td>
+                              <td className="py-2.5 px-3 text-right text-zinc-300">
+                                {c.volume.toLocaleString()} uds
+                              </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   </div>
-                </div>
+                )}
               </>
             )}
           </section>
@@ -1533,7 +1518,7 @@ export default function ForeverMarketDashboard() {
                   className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition flex items-center gap-1.5 ${
                     profFilter === prof
                       ? "bg-amber-500 text-slate-950 border-amber-400 shadow-sm"
-                      : "bg-[#0b1120] text-slate-300 border-slate-800 hover:border-slate-600"
+                      : "bg-[#0a0b0f] text-slate-300 border-slate-800 hover:border-slate-600"
                   }`}
                 >
                   <span>{prof}</span>
@@ -1551,7 +1536,7 @@ export default function ForeverMarketDashboard() {
             </div>
 
             {/* Barra de Filtros, Ordenamiento por Flujo/ROI y Buscador de Recetas */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4 space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0a0b0f] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Buscador */}
                 <div className="relative min-w-[260px] flex-1 max-w-md">
@@ -1706,7 +1691,7 @@ export default function ForeverMarketDashboard() {
                     className={`rounded-xl border p-4 flex flex-col justify-between transition ${
                       rec.is_profitable
                         ? "border-emerald-500/30 bg-gradient-to-b from-[#0b1324] to-[#09101d]"
-                        : "border-slate-800 bg-[#0b1120]"
+                        : "border-slate-800 bg-[#0a0b0f]"
                     }`}
                   >
                     <div>
@@ -1754,7 +1739,7 @@ export default function ForeverMarketDashboard() {
                               ? "bg-slate-800 text-slate-400 border border-slate-700"
                               : rec.is_profitable
                               ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                              : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                              : "bg-zinc-900 text-zinc-400 border border-zinc-700"
                           }`}
                         >
                           {!rec.has_all_prices
@@ -1873,7 +1858,7 @@ export default function ForeverMarketDashboard() {
                           className="text-sky-400 hover:text-sky-300 text-[11px] flex items-center gap-1 underline-offset-2 hover:underline"
                         >
                           <BarChart3 className="w-3.5 h-3.5" />
-                          Ver Curva 24h del Producto
+                          Ver Histórico Velas OHLC
                         </button>
                         <WowMoney
                           copper={rec.net_profit_copper}
@@ -1913,7 +1898,7 @@ export default function ForeverMarketDashboard() {
             {/* Columna Izquierda y Central: Uploader Drag & Drop + Exportación de ForeverMarketData.lua */}
             <div className="lg:col-span-2 space-y-5">
               {/* Tarjeta 1: Subida Colaborativa de ForeverMarketAudit.lua */}
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5 space-y-4">
+              <div className="rounded-xl border border-slate-800 bg-[#0a0b0f] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
@@ -2007,7 +1992,7 @@ export default function ForeverMarketDashboard() {
               </div>
 
               {/* Tarjeta 2: Descarga de ForeverMarketData.lua e Instrucciones del Addon */}
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5 space-y-4">
+              <div className="rounded-xl border border-slate-800 bg-[#0a0b0f] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -2069,7 +2054,7 @@ export default function ForeverMarketDashboard() {
             </div>
 
             {/* Columna Derecha: Leaderboard del Clan */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5 flex flex-col justify-between">
+            <div className="rounded-xl border border-slate-800 bg-[#0a0b0f] p-5 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div>

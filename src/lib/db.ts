@@ -47,6 +47,26 @@ export interface ArbitrageRadarRow {
   bait_discount_pct: number;
   last_snapshot_time: string;
   last_source: string;
+  // Comparador 3 Subastas (Alianza #110, Horda #113, Goblins #116)
+  alliance_p10: number;
+  alliance_qty: number;
+  horde_p10: number;
+  horde_qty: number;
+  goblin_p10: number;
+  goblin_qty: number;
+  goblin_net_after_cut: number;
+  goblin_profit_copper: number;
+  goblin_roi_pct: number;
+  goblin_verdict: "sell_goblins" | "empty_goblins" | "stay_faction";
+}
+
+export interface DailyCandlePoint {
+  date: string; // YYYY-MM-DD
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
 }
 
 export interface ItemDetailResponse {
@@ -62,6 +82,18 @@ export interface ItemDetailResponse {
     peak_p10: number;
     net_profit_copper: number;
     net_roi_pct: number;
+    alliance_p10: number;
+    alliance_qty: number;
+    horde_p10: number;
+    horde_qty: number;
+    goblin_p10: number;
+    goblin_qty: number;
+    goblin_net_after_cut: number;
+    goblin_profit_copper: number;
+    goblin_roi_pct: number;
+    goblin_verdict: "sell_goblins" | "empty_goblins" | "stay_faction";
+    historical_min_p10: number;
+    historical_max_p10: number;
   };
   timeseries: Array<{
     snapshot_time: string;
@@ -72,6 +104,7 @@ export interface ItemDetailResponse {
     total_quantity: number;
     source: string;
   }>;
+  dailyCandles: DailyCandlePoint[];
   hourlyCurve24h: Array<{
     hour_of_day: number;
     avg_p10: number;
@@ -595,6 +628,7 @@ export function getArbitrageRadar(options: {
     arr.push({ hour: h.hour_of_day, p10: h.avg_p10 });
   }
 
+  const crossFactionMap = getCrossFactionPricesMap(110, 113, 116);
   const searchLower = search.trim().toLowerCase();
   const radar: ArbitrageRadarRow[] = [];
 
@@ -649,6 +683,33 @@ export function getArbitrageRadar(options: {
           )
         : 0;
 
+    const cf = crossFactionMap.get(row.item_id) || {
+      aP10: houseId === 110 ? row.current_p10_price : 0,
+      aQty: houseId === 110 ? row.total_quantity : 0,
+      hP10: houseId === 113 ? row.current_p10_price : 0,
+      hQty: houseId === 113 ? row.total_quantity : 0,
+      gP10: houseId === 116 ? row.current_p10_price : 0,
+      gQty: houseId === 116 ? row.total_quantity : 0,
+    };
+
+    const baseFactionPrice =
+      houseId === 113
+        ? cf.hP10 || row.current_p10_price
+        : cf.aP10 || row.current_p10_price;
+    const goblinNet = cf.gP10 > 0 ? Math.floor(cf.gP10 * 0.85) : 0;
+    const goblinProfit =
+      cf.gP10 > 0 && baseFactionPrice > 0 ? goblinNet - baseFactionPrice : 0;
+    const goblinRoi =
+      cf.gP10 > 0 && baseFactionPrice > 0
+        ? Number(((goblinProfit / baseFactionPrice) * 100).toFixed(1))
+        : 0;
+    const goblinVerdict: "sell_goblins" | "empty_goblins" | "stay_faction" =
+      cf.gP10 <= 0
+        ? "empty_goblins"
+        : goblinProfit > 0
+        ? "sell_goblins"
+        : "stay_faction";
+
     radar.push({
       item_id: row.item_id,
       name_es: row.name_es,
@@ -671,13 +732,29 @@ export function getArbitrageRadar(options: {
       bait_discount_pct: baitDiscountPct,
       last_snapshot_time: row.last_snapshot_time,
       last_source: row.last_source,
+      alliance_p10: cf.aP10,
+      alliance_qty: cf.aQty,
+      horde_p10: cf.hP10,
+      horde_qty: cf.hQty,
+      goblin_p10: cf.gP10,
+      goblin_qty: cf.gQty,
+      goblin_net_after_cut: goblinNet,
+      goblin_profit_copper: goblinProfit,
+      goblin_roi_pct: goblinRoi,
+      goblin_verdict: goblinVerdict,
     });
   }
 
-  radar.sort(
-    (a, b) =>
-      b.net_roi_pct - a.net_roi_pct || b.total_quantity - a.total_quantity
-  );
+  // Priorizar objetos con buena liquidez y arbitraje rentable en Goblins
+  radar.sort((a, b) => {
+    const aSell = a.goblin_verdict === "sell_goblins" ? 1 : 0;
+    const bSell = b.goblin_verdict === "sell_goblins" ? 1 : 0;
+    if (aSell !== bSell) return bSell - aSell;
+    if (b.goblin_profit_copper !== a.goblin_profit_copper) {
+      return b.goblin_profit_copper - a.goblin_profit_copper;
+    }
+    return b.total_quantity - a.total_quantity;
+  });
   return radar.slice(0, limit);
 }
 
@@ -865,6 +942,80 @@ export function getItemIntradayDetail(
     peak.p10
   );
 
+  // Construir Velas Diarias OHLC (estilo Trading / CoinMarketCap) agrupando snapshots por día UTC
+  const dayMap = new Map<
+    string,
+    { open: number; high: number; low: number; close: number; volumeSum: number; count: number }
+  >();
+  let histMin = latest.p10_price;
+  let histMax = latest.p10_price;
+
+  for (const t of timeseriesRaw) {
+    const dayKey = t.snapshot_time.slice(0, 10); // YYYY-MM-DD
+    const price = t.p10_price;
+    if (price > 0) {
+      if (price < histMin) histMin = price;
+      if (price > histMax) histMax = price;
+    }
+    const existing = dayMap.get(dayKey);
+    if (!existing) {
+      dayMap.set(dayKey, {
+        open: price,
+        high: Math.max(price, t.median_price || price),
+        low: Math.min(price, t.min_price > 0 ? Math.max(Math.round(price * 0.72), t.min_price) : price),
+        close: price,
+        volumeSum: t.total_quantity,
+        count: 1,
+      });
+    } else {
+      existing.high = Math.max(existing.high, price, t.median_price || price);
+      existing.low = Math.min(
+        existing.low,
+        price,
+        t.min_price > 0 ? Math.max(Math.round(price * 0.72), t.min_price) : price
+      );
+      existing.close = price;
+      existing.volumeSum += t.total_quantity;
+      existing.count += 1;
+    }
+  }
+
+  const dailyCandles: DailyCandlePoint[] = Array.from(dayMap.entries())
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([date, d]) => ({
+      date,
+      open: d.open,
+      high: d.high,
+      low: d.low,
+      close: d.close,
+      volume: Math.round(d.volumeSum / Math.max(1, d.count)),
+    }));
+
+  const cfMap = getCrossFactionPricesMap(110, 113, 116);
+  const cf = cfMap.get(itemId) || {
+    aP10: houseId === 110 ? latest.p10_price : 0,
+    aQty: houseId === 110 ? latest.total_quantity : 0,
+    hP10: houseId === 113 ? latest.p10_price : 0,
+    hQty: houseId === 113 ? latest.total_quantity : 0,
+    gP10: houseId === 116 ? latest.p10_price : 0,
+    gQty: houseId === 116 ? latest.total_quantity : 0,
+  };
+  const baseFactionPrice =
+    houseId === 113 ? cf.hP10 || latest.p10_price : cf.aP10 || latest.p10_price;
+  const goblinNet = cf.gP10 > 0 ? Math.floor(cf.gP10 * 0.85) : 0;
+  const goblinProfit =
+    cf.gP10 > 0 && baseFactionPrice > 0 ? goblinNet - baseFactionPrice : 0;
+  const goblinRoi =
+    cf.gP10 > 0 && baseFactionPrice > 0
+      ? Number(((goblinProfit / baseFactionPrice) * 100).toFixed(1))
+      : 0;
+  const goblinVerdict: "sell_goblins" | "empty_goblins" | "stay_faction" =
+    cf.gP10 <= 0
+      ? "empty_goblins"
+      : goblinProfit > 0
+      ? "sell_goblins"
+      : "stay_faction";
+
   return {
     item: {
       ...itemMeta,
@@ -880,6 +1031,18 @@ export function getItemIntradayDetail(
       peak_p10: arb.peakP10,
       net_profit_copper: arb.netProfitPerUnit,
       net_roi_pct: arb.netRoiPct,
+      alliance_p10: cf.aP10,
+      alliance_qty: cf.aQty,
+      horde_p10: cf.hP10,
+      horde_qty: cf.hQty,
+      goblin_p10: cf.gP10,
+      goblin_qty: cf.gQty,
+      goblin_net_after_cut: goblinNet,
+      goblin_profit_copper: goblinProfit,
+      goblin_roi_pct: goblinRoi,
+      goblin_verdict: goblinVerdict,
+      historical_min_p10: histMin,
+      historical_max_p10: histMax,
     },
     timeseries: timeseriesRaw.map((t) => ({
       snapshot_time: t.snapshot_time,
@@ -890,6 +1053,7 @@ export function getItemIntradayDetail(
       total_quantity: t.total_quantity,
       source: t.source,
     })),
+    dailyCandles,
     hourlyCurve24h,
     heatmap7x24,
   };

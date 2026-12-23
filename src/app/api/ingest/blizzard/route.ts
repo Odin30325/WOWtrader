@@ -20,13 +20,42 @@ export async function POST(req: NextRequest) {
       Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) ||
       Boolean(process.env.VERCEL);
 
-    const result = await ingestBlizzardHouseSnapshot({
-      houseId,
-      rulesetId,
-      force,
-      enrichUnknownItems: !isServerless,
-      seedHistoryIfFirstRun: true,
-    });
+    const [result] = await Promise.all([
+      ingestBlizzardHouseSnapshot({
+        houseId,
+        rulesetId,
+        force,
+        enrichUnknownItems: !isServerless,
+        seedHistoryIfFirstRun: true,
+      }),
+      houseId !== 110
+        ? ingestBlizzardHouseSnapshot({
+            houseId: 110,
+            rulesetId,
+            force,
+            enrichUnknownItems: false,
+            seedHistoryIfFirstRun: false,
+          }).catch(() => null)
+        : Promise.resolve(null),
+      houseId !== 113
+        ? ingestBlizzardHouseSnapshot({
+            houseId: 113,
+            rulesetId,
+            force,
+            enrichUnknownItems: false,
+            seedHistoryIfFirstRun: false,
+          }).catch(() => null)
+        : Promise.resolve(null),
+      houseId !== 116
+        ? ingestBlizzardHouseSnapshot({
+            houseId: 116,
+            rulesetId,
+            force,
+            enrichUnknownItems: false,
+            seedHistoryIfFirstRun: false,
+          }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
 
     return NextResponse.json({
       ok: true,
