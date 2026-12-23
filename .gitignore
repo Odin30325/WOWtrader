@@ -27,3 +27,4 @@ next-env.d.ts
 
 # SQLite local data (opcional)
 data/*.db*
+*.zip
