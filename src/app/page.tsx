@@ -2175,6 +2175,80 @@ export default function ForeverMarketDashboard() {
                   </div>
                 </div>
               </div>
+
+              {/* Tarjeta 3: Servidor MCP Remoto para conectar con cualquier IA */}
+              <div className="rounded-xl border border-emerald-500/30 bg-[#0a0b0f] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-zinc-100 flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-emerald-400" />
+                      Servidor MCP Oficial de MAD CITY (Conecta tu IA en 10 segundos)
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Conecta <strong>Claude Desktop, Cursor, Windsurf, ChatGPT o Antigravity</strong> a nuestra base de datos en vivo para consultar precios de Alianza/Horda/Goblins, crafteos rentables, cajones e histórico OHLC por chat.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cfg = JSON.stringify(
+                        {
+                          mcpServers: {
+                            "mad-city-wowtrader": {
+                              url: "https://wowtrader.netlify.app/api/mcp",
+                            },
+                          },
+                        },
+                        null,
+                        2
+                      );
+                      navigator.clipboard?.writeText(cfg);
+                      setSyncMessage(
+                        "¡Configuración MCP copiada al portapapeles! Pégala en Claude, Cursor o Antigravity."
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition"
+                  >
+                    Copiar Config MCP
+                  </button>
+                </div>
+
+                <div className="rounded-lg bg-zinc-950 border border-zinc-800 p-3.5 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between text-zinc-400">
+                    <span>Endpoint MCP (Streamable HTTP / JSON-RPC 2.0):</span>
+                    <code className="text-emerald-300 font-mono">
+                      https://wowtrader.netlify.app/api/mcp
+                    </code>
+                  </div>
+                  <pre className="bg-black/70 text-zinc-200 p-3 rounded border border-zinc-800/90 overflow-x-auto text-[11px] font-mono">
+{`{
+  "mcpServers": {
+    "mad-city-wowtrader": {
+      "url": "https://wowtrader.netlify.app/api/mcp"
+    }
+  }
+}`}
+                  </pre>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-zinc-400 pt-1">
+                    <div className="bg-zinc-900/60 p-2 rounded border border-zinc-800">
+                      <strong className="text-emerald-300 font-mono block">search_market_items</strong>
+                      Precios P10 en Alianza, Horda y Goblins (-15%) + veredicto.
+                    </div>
+                    <div className="bg-zinc-900/60 p-2 rounded border border-zinc-800">
+                      <strong className="text-amber-300 font-mono block">analyze_crafting_recipes</strong>
+                      2,310 recetas: costo mats, venta en 3 casas, ROI y flujo uds/h.
+                    </div>
+                    <div className="bg-zinc-900/60 p-2 rounded border border-zinc-800">
+                      <strong className="text-amber-300 font-mono block">get_goblin_opportunities</strong>
+                      Top objetos para comprar en tu facción y vender en Goblins.
+                    </div>
+                    <div className="bg-zinc-900/60 p-2 rounded border border-zinc-800">
+                      <strong className="text-zinc-200 font-mono block">get_item_price_history &amp; compare_crate_options</strong>
+                      Velas OHLC diarias y analizador de costo de Cajones Arrebatados.
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Columna Derecha: Leaderboard del Clan */}
