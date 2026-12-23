@@ -799,15 +799,27 @@ export default function ForeverMarketDashboard() {
       {/* BARRA SUPERIOR / HEADER MAD CITY */}
       <header className="sticky top-0 z-30 border-b border-zinc-800/90 bg-[#08090d]/95 backdrop-blur-md">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("radar");
+              setSelectedCategory("Todas");
+              setSearchQuery("");
+              setOnlyGoblinOpportunities(false);
+              setRadarPage(1);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            title="Volver a la página principal"
+            className="flex items-center gap-3.5 text-left group cursor-pointer focus:outline-none"
+          >
             <img
               src="/mad-city-logo.jpg"
               alt="Mad City"
-              className="w-12 h-12 rounded-xl border border-zinc-700/90 shadow-lg shadow-black/70 object-cover bg-black"
+              className="w-12 h-12 rounded-xl border border-zinc-700/90 group-hover:border-emerald-400/70 transition shadow-lg shadow-black/70 object-cover bg-black"
             />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-black tracking-widest uppercase text-zinc-100">
+                <h1 className="text-lg sm:text-xl font-black tracking-widest uppercase text-zinc-100 group-hover:text-emerald-300 transition">
                   MAD CITY
                 </h1>
                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-zinc-900 text-zinc-300 border border-zinc-700">
@@ -821,7 +833,7 @@ export default function ForeverMarketDashboard() {
                 Comparador de 3 Subastas, Crafteos de 12 Profesiones e Histórico de Velas OHLC
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Controles Globales: Facción Base, Sincronización Blizzard y Addon Lua */}
           <div className="flex flex-wrap items-center gap-2.5">
