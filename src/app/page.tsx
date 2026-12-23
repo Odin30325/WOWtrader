@@ -95,6 +95,16 @@ interface ProfessionRecipe {
   net_roi_pct: number;
   is_profitable: boolean;
   has_all_prices: boolean;
+  alliance_net_sale?: number;
+  alliance_profit?: number;
+  alliance_qty?: number;
+  horde_net_sale?: number;
+  horde_profit?: number;
+  horde_qty?: number;
+  goblin_net_sale?: number;
+  goblin_profit?: number;
+  goblin_qty?: number;
+  best_sell_house?: "alliance" | "horde" | "goblins" | "none";
 }
 
 interface LeaderboardEntry {
@@ -817,7 +827,7 @@ export default function ForeverMarketDashboard() {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5">
               <Layers className="w-4 h-4 text-emerald-400" />
-              <span className="text-xs text-zinc-400">Tu Facción:</span>
+              <span className="text-xs text-zinc-400">Compra Mats:</span>
               <select
                 value={houseId}
                 onChange={(e) => setHouseId(Number(e.target.value))}
@@ -828,6 +838,9 @@ export default function ForeverMarketDashboard() {
                 </option>
                 <option value={113} className="bg-zinc-950 text-zinc-100">
                   #113 — Horda (Principal)
+                </option>
+                <option value={116} className="bg-zinc-950 text-amber-300">
+                  #116 — Goblins / Aguasnegras (Neutral)
                 </option>
               </select>
             </div>
@@ -1824,22 +1837,121 @@ export default function ForeverMarketDashboard() {
                       </div>
                     </div>
 
-                    {/* Resumen Financiero de la Receta */}
-                    <div className="mt-4 pt-3 border-t border-slate-800/90 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between text-slate-400">
-                        <span>Costo Total Materiales:</span>
+                    {/* Resumen Financiero y Comparativa de Venta en las 3 Subastas */}
+                    <div className="mt-4 pt-3 border-t border-zinc-800/90 space-y-2 text-xs">
+                      <div className="flex items-center justify-between text-zinc-400">
+                        <span>
+                          Costo Mats (House #{houseId}):
+                        </span>
                         <WowMoney copper={rec.total_craft_cost} />
                       </div>
-                      <div className="flex items-center justify-between text-slate-400">
-                        <span>
-                          Venta Neta ({rec.output_quantity}x tras 5% AH):
-                        </span>
-                        {rec.net_sale_after_ah_cut > 0 ? (
-                          <WowMoney copper={rec.net_sale_after_ah_cut} />
-                        ) : (
-                          <span className="text-slate-500">Sin ofertas AH</span>
-                        )}
+
+                      {/* Cuadro Comparador de Venta Neta en las 3 Casas */}
+                      <div className="rounded-lg border border-zinc-800 bg-zinc-950/90 p-2 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+                          <span>Venta Neta ({rec.output_quantity}x) en 3 Subastas</span>
+                          {rec.best_sell_house === "goblins" &&
+                            (rec.goblin_profit || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 normal-case font-bold">
+                                ¡Mejor en Goblins!
+                              </span>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                          {/* Alianza */}
+                          <div
+                            className={`rounded px-2 py-1 border ${
+                              rec.best_sell_house === "alliance"
+                                ? "border-emerald-500/40 bg-emerald-950/25"
+                                : "border-zinc-800/80 bg-zinc-900/50"
+                            }`}
+                          >
+                            <div className="text-[10px] text-zinc-400 flex items-center justify-between">
+                              <span>Alianza</span>
+                              <span className="text-zinc-500">-5%</span>
+                            </div>
+                            <div className="mt-0.5 font-semibold">
+                              {(rec.alliance_net_sale || 0) > 0 ? (
+                                <WowMoney copper={rec.alliance_net_sale || 0} compact />
+                              ) : (
+                                <span className="text-zinc-600">Sin AH</span>
+                              )}
+                            </div>
+                            {(rec.alliance_net_sale || 0) > 0 && (
+                              <div className="text-[10px] mt-0.5">
+                                <WowMoney
+                                  copper={rec.alliance_profit || 0}
+                                  showSign
+                                  compact
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Horda */}
+                          <div
+                            className={`rounded px-2 py-1 border ${
+                              rec.best_sell_house === "horde"
+                                ? "border-emerald-500/40 bg-emerald-950/25"
+                                : "border-zinc-800/80 bg-zinc-900/50"
+                            }`}
+                          >
+                            <div className="text-[10px] text-zinc-400 flex items-center justify-between">
+                              <span>Horda</span>
+                              <span className="text-zinc-500">-5%</span>
+                            </div>
+                            <div className="mt-0.5 font-semibold">
+                              {(rec.horde_net_sale || 0) > 0 ? (
+                                <WowMoney copper={rec.horde_net_sale || 0} compact />
+                              ) : (
+                                <span className="text-zinc-600">Sin AH</span>
+                              )}
+                            </div>
+                            {(rec.horde_net_sale || 0) > 0 && (
+                              <div className="text-[10px] mt-0.5">
+                                <WowMoney
+                                  copper={rec.horde_profit || 0}
+                                  showSign
+                                  compact
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Goblins */}
+                          <div
+                            className={`rounded px-2 py-1 border ${
+                              rec.best_sell_house === "goblins" &&
+                              (rec.goblin_profit || 0) > 0
+                                ? "border-amber-500/50 bg-amber-950/30"
+                                : "border-zinc-800/80 bg-zinc-900/50"
+                            }`}
+                          >
+                            <div className="text-[10px] text-amber-300/90 flex items-center justify-between">
+                              <span>Goblins</span>
+                              <span className="text-amber-400/70">-15%</span>
+                            </div>
+                            <div className="mt-0.5 font-semibold">
+                              {(rec.goblin_net_sale || 0) > 0 ? (
+                                <WowMoney copper={rec.goblin_net_sale || 0} compact />
+                              ) : (
+                                <span className="text-amber-400/60">Vacío</span>
+                              )}
+                            </div>
+                            {(rec.goblin_net_sale || 0) > 0 && (
+                              <div className="text-[10px] mt-0.5">
+                                <WowMoney
+                                  copper={rec.goblin_profit || 0}
+                                  showSign
+                                  compact
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
+
                       {rec.is_profitable && rec.est_hourly_profit_copper > 0 && (
                         <div className="flex items-center justify-between text-emerald-300/90 text-[11px] bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-1">
                           <span>Flujo Ganancia Est. / Hora:</span>
@@ -1850,12 +1962,12 @@ export default function ForeverMarketDashboard() {
                           />
                         </div>
                       )}
-                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/60 font-semibold">
+                      <div className="flex items-center justify-between pt-1.5 border-t border-zinc-800/70 font-semibold">
                         <button
                           onClick={() =>
                             handleOpenItemDetail(rec.output_item_id)
                           }
-                          className="text-sky-400 hover:text-sky-300 text-[11px] flex items-center gap-1 underline-offset-2 hover:underline"
+                          className="text-emerald-400 hover:text-emerald-300 text-[11px] flex items-center gap-1 underline-offset-2 hover:underline"
                         >
                           <BarChart3 className="w-3.5 h-3.5" />
                           Ver Histórico Velas OHLC

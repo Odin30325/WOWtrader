@@ -154,6 +154,17 @@ export interface ProfessionRecipeAnalysis {
   net_roi_pct: number;
   is_profitable: boolean;
   has_all_prices: boolean;
+  // Venta del producto crafteado en las 3 Casas de Subastas (Alianza -5%, Horda -5%, Goblins -15%)
+  alliance_net_sale: number;
+  alliance_profit: number;
+  alliance_qty: number;
+  horde_net_sale: number;
+  horde_profit: number;
+  horde_qty: number;
+  goblin_net_sale: number;
+  goblin_profit: number;
+  goblin_qty: number;
+  best_sell_house: "alliance" | "horde" | "goblins" | "none";
 }
 
 export interface GuildLeaderboardEntry {
@@ -1129,6 +1140,8 @@ export function getProfessionsLab(houseId: number): ProfessionRecipeAnalysis[] {
 
   const swingMap = new Map(swingRows.map((r) => [r.item_id, r.qty_swing]));
   const itemMap = new Map(latestPricesRows.map((r) => [r.item_id, r]));
+  const crossFactionMap = getCrossFactionPricesMap(110, 113, 116);
+  const ahCutFactor = houseId === 116 ? 0.85 : 0.95;
   const results: ProfessionRecipeAnalysis[] = [];
 
   for (const r of recipes) {
@@ -1235,7 +1248,7 @@ export function getProfessionsLab(houseId: number): ProfessionRecipeAnalysis[] {
 
     const hasAllPrices = allReagentsPriced && outputUnitP10 > 0 && totalCraftCost > 0;
     const grossSaleValue = outputUnitP10 * r.output_quantity;
-    const netSaleAfterAhCut = Math.floor(grossSaleValue * 0.95);
+    const netSaleAfterAhCut = Math.floor(grossSaleValue * ahCutFactor);
     const netProfitCopper = hasAllPrices
       ? netSaleAfterAhCut - totalCraftCost
       : -totalCraftCost;
@@ -1243,6 +1256,45 @@ export function getProfessionsLab(houseId: number): ProfessionRecipeAnalysis[] {
       hasAllPrices && totalCraftCost > 0
         ? Number(((netProfitCopper / totalCraftCost) * 100).toFixed(2))
         : 0;
+
+    // Comparativa de venta del producto crafteado en las 3 Casas de Subastas
+    const outCf = crossFactionMap.get(r.output_item_id) || {
+      aP10: houseId === 110 ? outputUnitP10 : 0,
+      aQty: houseId === 110 ? outputVolume : 0,
+      hP10: houseId === 113 ? outputUnitP10 : 0,
+      hQty: houseId === 113 ? outputVolume : 0,
+      gP10: houseId === 116 ? outputUnitP10 : 0,
+      gQty: houseId === 116 ? outputVolume : 0,
+    };
+    const allianceNetSale =
+      outCf.aP10 > 0 ? Math.floor(outCf.aP10 * r.output_quantity * 0.95) : 0;
+    const hordeNetSale =
+      outCf.hP10 > 0 ? Math.floor(outCf.hP10 * r.output_quantity * 0.95) : 0;
+    const goblinNetSale =
+      outCf.gP10 > 0 ? Math.floor(outCf.gP10 * r.output_quantity * 0.85) : 0;
+
+    const allianceProfit =
+      allianceNetSale > 0 && totalCraftCost > 0
+        ? allianceNetSale - totalCraftCost
+        : 0;
+    const hordeProfit =
+      hordeNetSale > 0 && totalCraftCost > 0
+        ? hordeNetSale - totalCraftCost
+        : 0;
+    const goblinProfit =
+      goblinNetSale > 0 && totalCraftCost > 0
+        ? goblinNetSale - totalCraftCost
+        : 0;
+
+    let bestSellHouse: "alliance" | "horde" | "goblins" | "none" = "none";
+    const candidates: Array<{ house: "alliance" | "horde" | "goblins"; net: number }> = [];
+    if (allianceNetSale > 0) candidates.push({ house: "alliance", net: allianceNetSale });
+    if (hordeNetSale > 0) candidates.push({ house: "horde", net: hordeNetSale });
+    if (goblinNetSale > 0) candidates.push({ house: "goblins", net: goblinNetSale });
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.net - a.net);
+      bestSellHouse = candidates[0].house;
+    }
 
     const profitPerOutputUnit =
       r.output_quantity > 0 ? netProfitCopper / r.output_quantity : netProfitCopper;
@@ -1287,6 +1339,16 @@ export function getProfessionsLab(houseId: number): ProfessionRecipeAnalysis[] {
       net_roi_pct: netRoiPct,
       is_profitable: hasAllPrices && netProfitCopper > 0,
       has_all_prices: hasAllPrices,
+      alliance_net_sale: allianceNetSale,
+      alliance_profit: allianceProfit,
+      alliance_qty: outCf.aQty,
+      horde_net_sale: hordeNetSale,
+      horde_profit: hordeProfit,
+      horde_qty: outCf.hQty,
+      goblin_net_sale: goblinNetSale,
+      goblin_profit: goblinProfit,
+      goblin_qty: outCf.gQty,
+      best_sell_house: bestSellHouse,
     });
   }
 
